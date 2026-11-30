@@ -40,6 +40,8 @@ main{max-width:1440px;margin:0 auto;padding:16px}
 .hwho b{font-weight:700}.hwho .em{opacity:.85;font-size:12px}
 @media(max-width:700px){.talkrow{grid-template-columns:1fr 1fr!important}}
 .langsw{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}.langsw button{border:0;background:#fff;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:#555}.langsw button.on{background:#1a56c4;color:#fff}
+.mhd{margin:18px 2px 8px;font-size:15px;color:#444}
+table.att th,table.att td{text-align:center;padding:5px 3px;min-width:26px;font-size:12.5px}table.att td.attc{cursor:pointer;border:1px solid #eee}table.att th.sun{background:#f4f4f2}
 .dhero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,#b30000,#e02424 60%,#f05252);color:#fff;border-radius:14px;padding:20px 22px;margin-bottom:14px;box-shadow:0 6px 18px rgba(180,0,0,.18)}
 .dchip{display:inline-block;background:rgba(255,255,255,.2);border-radius:999px;padding:2px 10px;font-size:12px;margin-left:6px}
 .dbtn{background:#fff!important;color:#b30000!important;border:0!important;font-weight:700}
@@ -171,7 +173,7 @@ const DEFAULTS={
     models:['Activa STD','Activa DLX','Activa 125 Drum','Activa 125 Disc','Shine 100 DX','CB Shine 125 Drum','CB Shine 125 Disc','SP 125 Disc','CB Hornet 125','Dio','Unicorn'],
     colours:['White','Black','Grey','Matt Grey','Blue','PS Blue','Black Red','Red','Yellow']
   },
-  stock:[], sales:[], daybook:[], enquiries:[], partners:[], capital:[], dealerPay:[], expPay:[], expenses:[], oldveh:[]
+  stock:[], sales:[], daybook:[], enquiries:[], partners:[], capital:[], dealerPay:[], expPay:[], expenses:[], oldveh:[], attendance:[], log:[]
 };
 let DB;
 try{ DB=JSON.parse(localStorage.getItem(KEY))||null }catch(e){ DB=null }
@@ -229,7 +231,7 @@ const saleReceived=s=>(s.payments||[]).reduce((a,p)=>a+num(p.amount),0);
 function openDlg(title,body,foot){$('#dlgT').textContent=title;$('#dlgB').innerHTML=body;$('#dlgF').innerHTML=foot||'';dlg.showModal()}
 
 /* ---------- navigation ---------- */
-const TABS=[['dash','Dashboard'],['stock','Stock'],['sales','Sales'],['fin','Finance'],['dues','Customer Dues'],['old','Old Vehicles'],['day','Day Book'],['cash','Cash Book'],['ledger','Ledgers'],['acc','Accounts'],['enq','Enquiries'],['tally','Tally'],['set','Settings & Backup']];
+const TABS=[['dash','Dashboard'],['money','🎛️ Control Room'],['stock','Stock'],['sales','Sales'],['fin','Finance'],['dues','Customer Dues'],['old','Old Vehicles'],['day','Day Book'],['cash','Cash Book'],['ledger','Ledgers'],['acc','Accounts'],['enq','Enquiries'],['att','Attendance'],['tally','Tally'],['set','Settings & Backup']];
 let tab='dash'; try{tab=localStorage.getItem(KEY+'_tab')||'dash'}catch(e){}
 if(['dealer','rent','exp','partners'].includes(tab)){accT=tab;tab='acc'}
 function go(t){tab=t;try{localStorage.setItem(KEY+'_tab',t)}catch(e){};render()}
@@ -247,10 +249,151 @@ function render(){
   $('#hName').textContent=DB.settings.name;
   $('#hAddr').textContent=DB.settings.address+'  ·  '+DB.settings.phones;
   $('#nav').innerHTML=TABS.map(([k,v])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${v}</button>`).join('');
-  ({dash:vDash,stock:vStock,sales:vSales,fin:vFin,day:vDay,acc:vAcc,dues:vDues,old:vOld,cash:vCash,ledger:vLedger,enq:vEnq,tally:vTally,set:vSet})[tab]();
+  ({dash:vDash,stock:vStock,sales:vSales,fin:vFin,money:vMoney,att:vAtt,day:vDay,acc:vAcc,dues:vDues,old:vOld,cash:vCash,ledger:vLedger,enq:vEnq,tally:vTally,set:vSet})[tab]();
 }
 
 /* ---------- dashboard ---------- */
+// ===== 💰 Money position: where is the money today =====
+function vMoney(){
+  const bal=dayBalance(null,null), cash=bal.cash, bank=bal.total-bal.cash;
+  const H_=holdings(), hp=H_.filter(h=>Math.abs(h.hold)>0.5);
+  const A=dealerAcct(), dBal=A.purchase-A.paid;   // + = we owe dealer, − = advance lying with dealer
+  const finP=DB.sales.filter(s=>num(s.finance)>0&&!s.financeReceived), FG={}; finP.forEach(s=>{const k=txt(s.financer)||'—';(FG[k]=FG[k]||{n:0,v:0}).n++;FG[k].v+=num(s.finance)});
+  const dues=DB.sales.filter(s=>saleDue(s)>0.5), duesT=dues.reduce((a,s)=>a+saleDue(s),0);
+  const ovd=(DB.oldveh||[]).filter(o=>ovDue(o)>0.5), ovdT=ovd.reduce((a,o)=>a+ovDue(o),0);
+  const ovIn=(DB.oldveh||[]).filter(o=>o.status!=='sold'), ovInT=ovIn.reduce((a,o)=>a+ovCost(o),0);
+  const stk=DB.stock.filter(isIn), stkT=stk.reduce((a,x)=>a+num(x.cost),0);
+  const tbd=DB.daybook.filter(d=>d.by===TBD&&!d.old), tbdT=tbd.reduce((a,d)=>a+(d.type==='in'?1:-1)*num(d.amount),0);
+  const holdT=hp.reduce((a,h)=>a+h.hold,0), finT=finP.reduce((a,s)=>a+num(s.finance),0);
+  const withOthers=Math.max(0,holdT)+finT+duesT+ovdT+(dBal<0?-dBal:0);
+  const worth=cash+bank+withOthers+stkT+ovInT-(dBal>0?dBal:0)-Math.min(0,holdT);
+  const card=(ic,bg,k,v,sub,go_,col)=>`<div class="ttile" style="--tb:${bg}" ${go_?`onclick="${go_}"`:''}><div class="tic">${ic}</div><div style="min-width:0"><div class="tk">${k}</div><div class="tv" style="${col?'color:'+col:''}">${v}</div><div class="ts">${sub||'&nbsp;'}</div></div></div>`;
+  $('#app').innerHTML=`
+  <div class="dhero" style="background:linear-gradient(120deg,#0f5132,#198754 60%,#33a86b)"><div><div style="font-size:14px;opacity:.85">🎛️ Control Room · where is the money · ${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
+    <div style="font-size:26px;font-weight:800;margin:4px 0 2px">Business worth ${rs(worth)}</div>
+    <div style="opacity:.9">Cash + bank ${rs(cash+bank)} · with others ${rs(withOthers)} · stock ${rs(stkT+ovInT)}${dBal>0.5?` · owe dealer ${rs(dBal)}`:''}</div></div>
+    <div class="row" style="gap:8px"><button class="btn dbtn" onclick="document.getElementById('actCard').scrollIntoView({behavior:'smooth'})">🕒 Activity</button><button class="btn dbtn" onclick="window.print()">🖨 Print</button></div></div>
+  ${lastStrip()}
+  ${lenaDena({cash,bank,hp,dBal,FG,finT,duesT,ovdT,tbdT,stkT,ovInT})}
+  <h3 class="mhd">🏦 With the business</h3><div class="tgrid">
+    ${card('💵','#e6f4ea','Cash in hand',rs(cash),'Cash Book balance',"go('cash')")}
+    ${card('🏛️','#e8f0fe','Bank / UPI',rs(bank),'cheque, bank, UPI entries',"go('cash')")}
+  </div>
+
+  <h3 class="mhd">🤝 With partners & staff</h3><div class="tgrid">
+    ${hp.length?hp.map(h=>card(isStaffH(h.p.id)?'👤':'🧑‍💼',h.hold>0?'#fff4e0':'#eef0f3',esc(h.p.name),rs(Math.abs(h.hold)),h.hold>0?`has business money · sale ${rs(h.sale)}${h.hand?` · handed ${rs(h.hand)}`:''}`:'business owes him (paid from own pocket)',"accT='partners';go('acc')",h.hold>0?'#a85d00':'#1a56c4')).join(''):card('✓','#e6f4ea','Partners & staff','₹0','nobody is holding business money')}
+    ${Math.abs(tbdT)>0.5?card('❓','#fdecec','“To be decided”',rs(Math.abs(tbdT)),`${tbd.length} Day Book entr${tbd.length>1?'ies':'y'} – who has it not set`,"go('day')",'var(--red)'):''}
+  </div>
+
+  <h3 class="mhd">🏢 Dealer</h3><div class="tgrid">
+    ${card('🏢',dBal>0.5?'#fdecec':'#e6f4ea',dBal>0.5?'We owe the dealer':dBal<-0.5?'Advance lying with dealer':'Dealer account',rs(Math.abs(dBal)),`purchases ${rs(A.purchase)} · paid ${rs(A.paid)} (finance ${rs(A.by.fin||0)})`,"accT='dealer';go('acc')",dBal>0.5?'var(--red)':'var(--green)')}
+    ${card('📦','#fff4e0','New vehicles in stock',rs(stkT),`${stk.length} vehicles at cost`,"go('stock')")}
+  </div>
+
+  <h3 class="mhd">🏦 With finance companies (not yet received)</h3><div class="tgrid">
+    ${Object.keys(FG).length?Object.entries(FG).sort((a,b)=>b[1].v-a[1].v).map(([k,g])=>card('🏦','#e0f5f3',esc(k),rs(g.v),`${g.n} sale${g.n>1?'s':''} pending`,`finF='Pending';finFr='${esc(k).replace(/'/g,"\\'")}';go('fin')`)).join(''):card('✓','#e6f4ea','Finance','₹0','all finance received')}
+  </div>
+
+  <h3 class="mhd">🧾 Pending from others</h3><div class="tgrid">
+    ${card('🧾','#fdecec','Customers (sale dues)',rs(duesT),`${dues.length} customers`,"go('dues')",'var(--red)')}
+    ${card('🛵','#fff4e0','Old-bike buyers',rs(ovdT),`${ovd.length} buyers`,"ovF='due';go('old')")}
+    ${card('🏍️','#eef0f3','Old vehicles in hand',rs(ovInT),`${ovIn.length} vehicles at cost`,"ovF='in';go('old')")}
+  </div>
+
+  <div class="card" style="margin-top:16px"><h2 style="margin-top:0">Summary</h2><div class="tablewrap"><table class="nice"><tbody>
+    <tr><td>Cash in hand</td><td class="num">${rs(cash)}</td></tr><tr><td>Bank / UPI</td><td class="num">${rs(bank)}</td></tr>
+    ${hp.filter(h=>h.hold>0).map(h=>`<tr><td>With ${esc(h.p.name)}</td><td class="num">${rs(h.hold)}</td></tr>`).join('')}
+    <tr><td>With finance companies</td><td class="num">${rs(finT)}</td></tr><tr><td>Customer dues</td><td class="num">${rs(duesT)}</td></tr>
+    ${ovdT?`<tr><td>Old-bike buyers</td><td class="num">${rs(ovdT)}</td></tr>`:''}${dBal<-0.5?`<tr><td>Advance with dealer</td><td class="num">${rs(-dBal)}</td></tr>`:''}
+    <tr><td>New vehicles in stock (cost)</td><td class="num">${rs(stkT)}</td></tr><tr><td>Old vehicles in hand (cost)</td><td class="num">${rs(ovInT)}</td></tr>
+    ${dBal>0.5?`<tr><td style="color:var(--red)">Less: owed to dealer</td><td class="num" style="color:var(--red)">− ${rs(dBal)}</td></tr>`:''}
+    ${hp.filter(h=>h.hold<0).map(h=>`<tr><td style="color:var(--red)">Less: business owes ${esc(h.p.name)}</td><td class="num" style="color:var(--red)">− ${rs(-h.hold)}</td></tr>`).join('')}
+    </tbody><tfoot><tr class="tot"><td>Business worth</td><td class="num">${rs(worth)}</td></tr></tfoot></table></div>
+    <p class="note">Worked out from the Day Book, Sales, Finance, Stock and Old Vehicles. Profit not yet split between partners is part of “Business worth”.</p></div>
+  <div id="actCard">${actCard()}</div>`;
+}
+// what was entered last in each part of the app, at what time, by whom
+function lastStrip(){
+  const last=c=>DB.log.filter(e=>e.c===c).sort((a,b)=>b.at-a.at)[0];
+  const S=[['sales','🏍️ Sales'],['daybook','📒 Day Book'],['stock','📦 Stock'],['enquiries','📞 Enquiries'],['oldveh','🛵 Old vehicles'],['attendance','🗓️ Attendance']].map(([c,l])=>{const e=last(c);
+    return `<div style="flex:1;min-width:150px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px"><div style="font-size:12px;font-weight:700;color:#555">${l}</div>${e?`<div style="font-size:13px"><b>${tAgo(e.at)}</b></div><div class="sub2">${esc(whoName(e.by))} · ${new Date(e.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</div>`:'<div class="sub2">—</div>'}</div>`}).join('');
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px"><div style="width:100%;font-size:12px;color:#666;font-weight:700;text-transform:uppercase;letter-spacing:.4px">Last entry</div>${S}</div>`;
+}
+const tAgo=t=>{const m=Math.round((Date.now()-t)/6e4); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' hr ago':fd(new Date(t+19800000).toISOString().slice(0,10))};
+// लेना / देना – money to receive and to pay
+function lenaDena(X){
+  const ln=[...X.hp.filter(h=>h.hold>0.5).map(h=>['🧑‍💼 '+h.p.name+' (has business money)',h.hold,"accT='partners';go('acc')"]),
+    ...Object.entries(X.FG).map(([k,g])=>['🏦 '+k+' (finance)',g.v,`finF='Pending';finFr='${esc(k).replace(/'/g,"\\'")}';go('fin')`]),
+    ['🧾 Customers (sale dues)',X.duesT,"go('dues')"],['🛵 Old-bike buyers',X.ovdT,"ovF='due';go('old')"],
+    ...(X.dBal<-0.5?[['🏢 Advance with dealer',-X.dBal,"accT='dealer';go('acc')"]]:[])].filter(x=>x[1]>0.5);
+  const sal=emps().map(e=>{const r=payeeMonths(e.id,num(e.salary))[0]; return [e.name,Math.max(0,num(r&&r.due)-num(r&&r.paid))]}).filter(x=>x[1]>0.5);
+  const rent=owners().map(o=>{const r=payeeMonths(o.id,num(o.rent))[0]; return [o.name,Math.max(0,num(r&&r.due)-num(r&&r.paid))]}).filter(x=>x[1]>0.5);
+  const dn=[...(X.dBal>0.5?[['🏢 Dealer (balance to pay)',X.dBal,"accT='dealer';go('acc')"]]:[]),
+    ...X.hp.filter(h=>h.hold<-0.5).map(h=>['🧑‍💼 '+h.p.name+' (paid from own pocket)',-h.hold,"accT='partners';go('acc')"]),
+    ...sal.map(([n,v])=>['👷 Salary '+mLabel(curMonth())+' – '+n,v,"accT='rent';go('acc')"]),...rent.map(([n,v])=>['🏠 Rent '+mLabel(curMonth())+' – '+n,v,"accT='rent';go('acc')"])];
+  const T=L=>L.reduce((a,x)=>a+x[1],0), list=(L,c)=>L.length?L.map(([l,v,g])=>`<div class="row click" style="justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line);cursor:pointer" onclick="${g}"><span>${esc(l)}</span><b style="color:${c}">${rs(v)}</b></div>`).join(''):'<p class="muted">Nothing</p>';
+  return `<div class="dgrid" style="margin-top:10px">
+    <div class="card" style="border-top:4px solid var(--green)"><div class="row" style="justify-content:space-between"><h2 style="margin:0">⬇ लेना – to receive</h2><b style="font-size:22px;color:var(--green)">${rs(T(ln))}</b></div>${list(ln,'var(--green)')}</div>
+    <div class="card" style="border-top:4px solid var(--red)"><div class="row" style="justify-content:space-between"><h2 style="margin:0">⬆ देना – to pay</h2><b style="font-size:22px;color:var(--red)">${rs(T(dn))}</b></div>${list(dn,'var(--red)')}</div></div>`;
+}
+// activity: everything entered / changed / deleted, with time and person
+let actDay='', actWho='*', actC='';
+function actCard(){
+  const D=actDay||today(), dayOf=t=>new Date(t+19800000).toISOString().slice(0,10);
+  let A=DB.log.filter(e=>dayOf(e.at)===D).map(e=>({...e}));
+  // calls & staff entries (made on employees' phones) also count
+  DB.enquiries.forEach(en=>(en.calls||[]).forEach(c=>{ if(c.date===D&&c.t) A.push({at:new Date(D+'T'+c.t+':00+05:30').getTime(),by:c.by,a:'call',c:'enquiries',w:`Call – ${eNo(en)} ${en.name}: ${saidL(c.said)}${c.note?' “'+c.note+'”':''}`}) }));
+  FINQ.forEach(e=>{const t=e.at&&e.at.seconds?e.at.seconds*1000:0; if(t&&dayOf(t)===D) A.push({at:t,by:e.by,a:'staff',c:'staff',w:`Staff entry – challan ${e.challan}${e.name?' · '+e.name:''}${num(e.amount)?' · finance '+rs(e.amount):''}${e.recd?' · recd '+rs(e.recdAmt):''}`})});
+  const who=[...new Set(A.map(e=>e.by||''))];
+  if(actWho!=='*') A=A.filter(e=>(e.by||'')===actWho); if(actC) A=A.filter(e=>e.c===actC);
+  A.sort((a,b)=>b.at-a.at);
+  const IC={add:['➕','#e6f4ea','Added'],edit:['✏️','#e8f0fe','Changed'],del:['🗑','#fde8e8','Deleted'],bulk:['📥','#f3e8fd','Bulk'],call:['📞','#e0f5f3','Call'],staff:['🧾','#fff4e0','Staff']};
+  const cs=[...new Set(A.map(e=>e.c))];
+  return `<div class="card" style="margin-top:16px;border:2px solid #1a56c4"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+    <h2 style="margin:0">🕒 Activity – who entered what, and when <span class="muted" style="font-weight:400;font-size:15px">· ${A.length}</span></h2>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn plain sm" onclick="actDay=(d=>{d.setDate(d.getDate()-1);return d.toISOString().slice(0,10)})(new Date(actDay||today()));$('#actCard').innerHTML=actCard()">◀</button>
+      <input type="date" value="${D}" max="${today()}" style="width:auto" onchange="actDay=this.value>=today()?'':this.value;$('#actCard').innerHTML=actCard()">
+      ${actDay?`<button class="btn sm" onclick="actDay='';$('#actCard').innerHTML=actCard()">Today</button>`:''}
+      <select style="width:auto" onchange="actWho=this.value;$('#actCard').innerHTML=actCard()"><option value="*">Everyone</option>${[...new Set([...who,actWho].filter(x=>x!==undefined&&x!=='*'))].map(w=>`<option value="${esc(w)}" ${w===actWho?'selected':''}>${esc(whoName(w))}</option>`).join('')}</select>
+      <select style="width:auto" onchange="actC=this.value;$('#actCard').innerHTML=actCard()"><option value="">All parts</option>${Object.entries({...LOGN,staff:'Staff entries'}).map(([k,l])=>`<option value="${k}" ${k===actC?'selected':''}>${l}</option>`).join('')}</select></div></div>
+  ${A.length?A.map(e=>{const [ic,bg,l]=IC[e.a]||IC.edit; return `<div style="display:grid;grid-template-columns:70px 36px 1fr auto;gap:10px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line)">
+    <b style="font-variant-numeric:tabular-nums">${new Date(e.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</b>
+    <span style="background:${bg};border-radius:8px;text-align:center;padding:4px 0" title="${l}">${ic}</span>
+    <div style="font-size:13.5px"><span class="muted" style="font-size:12px">${l} · ${esc(LOGN[e.c]||(e.c==='staff'?'Staff':e.c))}</span><br>${esc(e.w)}</div>
+    <span class="pill open" style="white-space:nowrap">${esc(whoName(e.by))}</span></div>`}).join(''):`<p class="muted" style="margin:0">Nothing recorded on this day.${D<'2026-12-01'?' (Activity is recorded from this version onwards.)':''}</p>`}</div>`;
+}
+
+// ===== Attendance register (employees from Accounts → Rent & Salary) =====
+let attM='';
+const ATT=[['P','Present','#e6f4ea','#1e7b34'],['A','Absent','#fde8e8','#b42318'],['H','Half day','#fff4e0','#a85d00'],['L','Leave','#e8f0fe','#1a56c4']];
+const attRec=(pid,m)=>(DB.attendance=DB.attendance||[]).find(r=>r.id==='a_'+pid+'_'+m);
+function attSet(pid,m,d,v){
+  let r=attRec(pid,m); if(!r){r={id:'a_'+pid+'_'+m,pid,m,d:{}};DB.attendance.push(r)}
+  if(v) r.d[d]=v; else delete r.d[d]; r.by=cloudEmail||''; save();
+}
+function attCycle(pid,m,d){const r=attRec(pid,m), cur=r&&r.d[d]||'', ks=['',...ATT.map(x=>x[0])]; attSet(pid,m,d,ks[(ks.indexOf(cur)+1)%ks.length]); vAtt()}
+function attAllToday(v){const t=today(), m=t.slice(0,7), d=t.slice(8,10); emps().forEach(e=>{const r=attRec(e.id,m); if(!(r&&r.d[d])) attSet(e.id,m,d,v)}); vAtt(); toast('✓ Marked for today')}
+function vAtt(){
+  const m=attM||curMonth(), y=+m.slice(0,4), mo=+m.slice(5,7), nd=new Date(y,mo,0).getDate(), E=emps(), t=today();
+  const days=[...Array(nd)].map((_,i)=>String(i+1).padStart(2,'0')), dow=d=>new Date(y,mo-1,+d).getDay();
+  const cell=(e,d)=>{const r=attRec(e.id,m), v=r&&r.d[d]||'', a=ATT.find(x=>x[0]===v), fut=m+'-'+d>t, sun=dow(d)===0;
+    return `<td class="attc" style="${a?`background:${a[2]};color:${a[3]};font-weight:800`:sun?'background:#f4f4f2':''};${m+'-'+d===t?'outline:2px solid var(--red);outline-offset:-2px':''}" ${fut?'':`onclick="attCycle('${e.id}','${m}','${d}')"`} title="${a?a[1]:'click to mark'}">${v||(sun?'<span class="muted" style="font-size:10px">Sun</span>':'')}</td>`};
+  const sum=e=>{const r=attRec(e.id,m), V=Object.values(r&&r.d||{}), c=k=>V.filter(x=>x===k).length, P=c('P'),A=c('A'),Hh=c('H'),L=c('L'), paid=P+Hh/2;
+    return {P,A,H:Hh,L,paid,sal:num(e.salary)?Math.round(num(e.salary)*paid/nd):null}};
+  const mm=[]; for(let i=0;i<12;i++){const d=new Date(curMonth()+'-01');d.setMonth(d.getMonth()-i);mm.push(d.toISOString().slice(0,7))}
+  const tD=t.slice(8,10), todayList=t.startsWith(m)?E.map(e=>{const r=attRec(e.id,m);return [e,r&&r.d[tD]||'']}):[];
+  $('#app').innerHTML=`
+  <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+    <h2 style="margin:0">🗓️ Attendance register</h2>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><select style="width:auto" onchange="attM=this.value;vAtt()">${mm.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mLabel(x)}</option>`).join('')}</select>
+    ${t.startsWith(m)?`<button class="btn sm" onclick="attAllToday('P')">✓ All present today</button>`:''}<button class="btn plain sm" onclick="window.print()">🖨 Print</button></div></div>
+  ${!E.length?`<p class="warn">No employees yet. Add them in <a href="#" onclick="accT='rent';go('acc');return false">Accounts → Rent & Salary → Employees</a>.</p>`:`
+  ${todayList.length?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><b style="align-self:center">Today:</b>${todayList.map(([e,v])=>`<span style="display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 12px;font-size:13px"><b>${esc(e.name)}</b>${ATT.map(([k,l,bg,fg])=>`<button class="btn plain sm" style="border-radius:999px;padding:3px 9px;${v===k?`background:${bg};color:${fg};border-color:${fg}`:''}" onclick="attSet('${e.id}','${m}','${tD}','${v===k?'':k}');vAtt()" title="${l}">${k}</button>`).join('')}</span>`).join('')}</div>`:''}
+  <div class="tablewrap"><table class="att"><tr><th style="text-align:left">Employee</th>${days.map(d=>`<th class="${dow(d)===0?'sun':''}">${+d}<div style="font-size:9px;font-weight:400">${'SMTWTFS'[dow(d)]}</div></th>`).join('')}<th>P</th><th>½</th><th>A</th><th>L</th><th>Days</th><th>Salary</th></tr>
+  ${E.map(e=>{const S=sum(e); return `<tr><td style="text-align:left;white-space:nowrap"><b>${esc(e.name)}</b>${num(e.salary)?`<div class="sub2">${rs(e.salary)}/month</div>`:''}</td>${days.map(d=>cell(e,d)).join('')}
+    <td><b style="color:#1e7b34">${S.P}</b></td><td>${S.H}</td><td style="color:#b42318">${S.A}</td><td style="color:#1a56c4">${S.L}</td><td><b>${S.paid}</b></td><td style="white-space:nowrap">${S.sal==null?'<span class="muted">—</span>':rs(S.sal)}</td></tr>`}).join('')}</table></div>
+  <p class="note">Click a day to mark it: <b style="color:#1e7b34">P</b> present → <b style="color:#b42318">A</b> absent → <b style="color:#a85d00">H</b> half day → <b style="color:#1a56c4">L</b> leave → blank. “Days” = P + half days ÷ 2. Salary = monthly salary × days ÷ ${nd} (set salary in Accounts → Rent & Salary).</p>`}</div>`;
+}
 let dashDay='';
 const whoName=em=>em?((accUsers().find(u=>u.email===em)||{}).name||(emList(DB.settings.ruleAdmins||'').includes(String(em).toLowerCase())?'Owner':em.split('@')[0])):'Office';
 function todaySummary(){
@@ -350,6 +493,7 @@ function vDash(){
       <div style="opacity:.9">Today <b>${todaySales.length}</b> sold · this month <b>${monthSales.length}</b> sold${prevSameDays||monthSales.length?` <span class="dchip">${monthSales.length>=prevSameDays?'▲':'▼'} ${Math.abs(monthSales.length-prevSameDays)} vs same days last month</span>`:''}</div></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">
       <button class="btn dbtn" onclick="todaySummary()">📋 Today's report</button>
+      <button class="btn dbtn" onclick="go('money')">🎛️ Control Room</button>
       <button class="btn dbtn" onclick="newSale()">🏍️ New sale</button>
       <button class="btn dbtn" onclick="go('stock');setTimeout(()=>$('#fStock [name=chassis]')?.focus(),0)">📦 Add stock</button>
       <button class="btn dbtn" onclick="go('day')">📒 Day Book</button>
@@ -2954,7 +3098,7 @@ async function reportPDF(){
 
 /* ---------- cloud sync (Firebase) ---------- */
 const SHOP='chhachhrauli', FBV='12.19.0', CPK=KEY+'_cloudproj', PRE=KEY+'_precloud';
-const COLS=['stock','sales','daybook','enquiries','partners','capital','dealerPay','expPay','expenses','oldveh'];
+const COLS=['stock','sales','daybook','enquiries','partners','capital','dealerPay','expPay','expenses','oldveh','attendance','log'];
 const jparse=j=>{try{return JSON.parse(j)}catch(e){return null}};
 const localHas=()=>COLS.some(c=>(DB[c]||[]).length);
 function cacheLocal(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}
@@ -3044,7 +3188,7 @@ function cloudFirst(init){
     else { if(localHas()&&!wasCache){try{localStorage.setItem(PRE,JSON.stringify(DB))}catch(e){}} DB=cdb; syncedFromInit(); }
     for(const k in DEFAULTS) if(!(k in DB)) DB[k]=structuredClone(DEFAULTS[k]);
     try{localStorage.setItem(CPK,pid)}catch(e){}
-    cloudReady=true; cacheLocal(); cloudPush(); setSync('ok'); render();
+    cloudReady=true; cacheLocal(); cloudPush(); LOGON=true; logPrune(); setSync('ok'); render();
     setTimeout(()=>{try{if(!window.__NOSUM&&sessionStorage.getItem('tsum')!==today()&&!dlg.open){sessionStorage.setItem('tsum',today());todaySummary()}}catch(e){}},1500);
     if(choice==='cloud'&&localStorage.getItem(PRE)&&!wasCache&&localHas0) toast('This device’s old data has been kept aside (see Settings)');
   };
@@ -3078,11 +3222,16 @@ function remoteChanged(){
 function cloudPush(){
   if(!FB||!cloudReady) return;
   stockViewSync();
-  const {F,db}=FB, ops=[];
+  const {F,db}=FB, ops=[], L=[];
   for(const c of COLS){ const m=SYNCED[c]||(SYNCED[c]=new Map()), seen=new Set();
-    for(const r of DB[c]){ if(!r.id) r.id=uid(); seen.add(r.id); const j=JSON.stringify(r); if(m.get(r.id)!==j){m.set(r.id,j);ops.push([c,r.id,j])} }
-    for(const id of [...m.keys()]) if(!seen.has(id)){m.delete(id);ops.push([c,id,null])}
+    for(const r of DB[c]){ if(!r.id) r.id=uid(); seen.add(r.id); const j=JSON.stringify(r); if(m.get(r.id)!==j){const old=m.get(r.id); m.set(r.id,j);ops.push([c,r.id,j]); if(c!=='log') L.push([old?'edit':'add',c,r,old])} }
+    for(const id of [...m.keys()]) if(!seen.has(id)){const old=m.get(id); m.delete(id);ops.push([c,id,null]); if(c!=='log'){const r=jparse(old); if(r) L.push(['del',c,r])}}
   }
+  // activity log (Control Room): who added / changed / deleted what, and when
+  if(LOGON&&L.length&&!STAFF){ const now=Date.now(), mk=(a,c,w,rid)=>{const e={id:'l'+now.toString(36)+Math.random().toString(36).slice(2,6),at:now,by:cloudEmail||'',a,c,w,rid}; DB.log.push(e); const j=JSON.stringify(e); SYNCED.log.set(e.id,j); ops.push(['log',e.id,j])};
+    const G={}; L.forEach(x=>(G[x[1]]=G[x[1]]||[]).push(x));
+    for(const [c,X] of Object.entries(G)){ if(X.length>25){ mk('bulk',c,`${X.length} ${LOGN[c]||c} records added / changed`,'') ; continue }
+      X.forEach(([a,c,r,old])=>{ if(a==='edit'&&old){const o=jparse(old); if(o&&logWhat(c,o)===logWhat(c,r)&&!logDiff(c,o,r)) return} mk(a,c,logWhat(c,r)+(a==='edit'&&old?logDiff(c,jparse(old)||{},r):''),r.id) }) } }
   const sj=JSON.stringify(DB.settings); if(SYNCED._s!==sj){SYNCED._s=sj;ops.push(['meta','settings',sj])}
   if(!ops.length) return;
   const ps=[];
@@ -3092,6 +3241,24 @@ function cloudPush(){
   pendingN++; setSync();
   Promise.all(ps).then(()=>{pendingN--;setSync('ok')},e=>{pendingN--;setSync('err');cloudErr(e)});
 }
+let LOGON=false;
+function logPrune(){ const lim=Date.now()-150*864e5, n=DB.log.length; DB.log=DB.log.filter(e=>e.at>=lim); if(DB.log.length!==n) cloudPush() }
+const LOGN={sales:'Sale',daybook:'Day Book',stock:'Stock',enquiries:'Enquiry',oldveh:'Old vehicle',attendance:'Attendance',partners:'Partner',capital:'Capital',dealerPay:'Dealer',expPay:'Rent/Salary',expenses:'Expense'};
+function logWhat(c,r){ try{
+  if(c==='sales') return `Sale #${r.inv||''} ${r.name||''} · ${r.model||''} · ${rs(r.total)}${r.schallan?' · challan '+r.schallan:''}`;
+  if(c==='daybook') return `${r.type==='in'?'Receipt':'Payment'} ${rs(r.amount)} · ${headOf(r)||''}${r.particulars?' · '+r.particulars:''} (${fd(r.date)})`;
+  if(c==='stock') return `Vehicle ${r.model||''} ${r.colour||''} · chassis ${r.chassis||'—'}${r.challan?' · challan '+r.challan:''}`;
+  if(c==='enquiries') return `Enquiry ${eNo(r)} ${r.name||''}${r.model?' · '+r.model:''}`;
+  if(c==='oldveh') return `Old vehicle ${r.model||''} ${r.regNo||''}${r.status==='sold'?' · sold to '+(r.buyer||'')+' '+rs(r.soldPrice):''}`;
+  if(c==='attendance') return `Attendance ${epName(r.pid)} · ${mLabel(r.m)}`;
+  return (LOGN[c]||c)+' '+(r.name||r.id); }catch(e){return c} }
+// short description of what changed in an edit
+function logDiff(c,o,r){ const K={sales:[['total','total',1],['finance','finance',1],['financeReceived','finance recd'],['name','name'],['phone','mobile']],daybook:[['amount','amount',1],['head','head'],['date','date'],['by','paid/recd by']],
+  stock:[['key','key'],['cost','cost',1],['status','status'],['chassis','chassis']],enquiries:[['status','status'],['phone','mobile'],['followUp','next call']],oldveh:[['status','status'],['soldPrice','sold for',1],['regNo','number']]}[c]||[];
+  const d=K.filter(([k])=>JSON.stringify(o[k]??'')!==JSON.stringify(r[k]??'')).map(([k,l,m])=>`${l} ${m?rs(o[k]):(o[k]??'—')||'—'}→${m?rs(r[k]):(r[k]??'—')||'—'}`);
+  if(c==='enquiries'&&(r.calls||[]).length>(o.calls||[]).length){const x=r.calls[r.calls.length-1]; d.unshift('call: '+saidL(x.said)+(x.note?' “'+x.note+'”':''))}
+  if(c==='attendance'){const ch=Object.keys({...o.d,...r.d}).filter(k=>(o.d||{})[k]!==(r.d||{})[k]).map(k=>`${+k}: ${(r.d||{})[k]||'blank'}`); if(ch.length) d.push(ch.join(', '))}
+  return d.length?'  ➜ '+d.join(' · '):''; }
 function cloudErr(e){
   if(STAFF) return;
   const c=(e&&e.code)||'';
