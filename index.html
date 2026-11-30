@@ -42,6 +42,7 @@ main{max-width:1440px;margin:0 auto;padding:16px}
 .langsw{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}.langsw button{border:0;background:#fff;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:#555}.langsw button.on{background:#1a56c4;color:#fff}
 .mhd{margin:18px 2px 8px;font-size:15px;color:#444}
 table.att th,table.att td{text-align:center;padding:5px 3px;min-width:26px;font-size:12.5px}table.att td.attc{cursor:pointer;border:1px solid #eee}table.att th.sun{background:#f4f4f2}
+.seg{display:inline-flex;border:1px solid #222;border-radius:10px;overflow:hidden}.seg button{border:0;background:#fff;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer}.seg button.on{background:#111;color:#fff}
 .dhero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,#b30000,#e02424 60%,#f05252);color:#fff;border-radius:14px;padding:20px 22px;margin-bottom:14px;box-shadow:0 6px 18px rgba(180,0,0,.18)}
 .dchip{display:inline-block;background:rgba(255,255,255,.2);border-radius:999px;padding:2px 10px;font-size:12px;margin-left:6px}
 .dbtn{background:#fff!important;color:#b30000!important;border:0!important;font-weight:700}
@@ -268,12 +269,12 @@ function vMoney(){
   const withOthers=Math.max(0,holdT)+finT+duesT+ovdT+(dBal<0?-dBal:0);
   const worth=cash+bank+withOthers+stkT+ovInT-(dBal>0?dBal:0)-Math.min(0,holdT);
   const card=(ic,bg,k,v,sub,go_,col)=>`<div class="ttile" style="--tb:${bg}" ${go_?`onclick="${go_}"`:''}><div class="tic">${ic}</div><div style="min-width:0"><div class="tk">${k}</div><div class="tv" style="${col?'color:'+col:''}">${v}</div><div class="ts">${sub||'&nbsp;'}</div></div></div>`;
-  $('#app').innerHTML=`
+  $('#app').innerHTML=ctrlTop({cash,bank,hp,dBal,finT,duesT,ovdT,tbd,tbdT,stkT,stk,worth,withOthers})+`
+  <h2 style="margin:22px 2px 10px">💰 Where the money is</h2>
   <div class="dhero" style="background:linear-gradient(120deg,#0f5132,#198754 60%,#33a86b)"><div><div style="font-size:14px;opacity:.85">🎛️ Control Room · where is the money · ${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
     <div style="font-size:26px;font-weight:800;margin:4px 0 2px">Business worth ${rs(worth)}</div>
     <div style="opacity:.9">Cash + bank ${rs(cash+bank)} · with others ${rs(withOthers)} · stock ${rs(stkT+ovInT)}${dBal>0.5?` · owe dealer ${rs(dBal)}`:''}</div></div>
     <div class="row" style="gap:8px"><button class="btn dbtn" onclick="document.getElementById('actCard').scrollIntoView({behavior:'smooth'})">🕒 Activity</button><button class="btn dbtn" onclick="window.print()">🖨 Print</button></div></div>
-  ${lastStrip()}
   ${lenaDena({cash,bank,hp,dBal,FG,finT,duesT,ovdT,tbdT,stkT,ovInT})}
   <h3 class="mhd">🏦 With the business</h3><div class="tgrid">
     ${card('💵','#e6f4ea','Cash in hand',rs(cash),'Cash Book balance',"go('cash')")}
@@ -313,6 +314,59 @@ function vMoney(){
   <div id="actCard">${actCard()}</div>`;
 }
 // what was entered last in each part of the app, at what time, by whom
+let ctrlDay='';
+function ctrlTop(X){
+  const D=ctrlDay||today(), isT=D===today(), y=(d=>{d.setDate(d.getDate()-1);return d.toISOString().slice(0,10)})(new Date(today()));
+  const rv=(DB.settings.reviewed||{})[D];
+  // staff attendance on this day
+  const m=D.slice(0,7), dd=D.slice(8,10), E=emps(), st=E.map(e=>{const r=attRec(e.id,m);return [e,r&&r.d[dd]||'']}), notM=st.filter(x=>!x[1]);
+  const AT=Object.fromEntries(ATT.map(a=>[a[0],a]));
+  // where the cash is now – warn when a lot of money is lying with one person
+  const big=X.hp.filter(h=>h.hold>50000);
+  // things to check
+  const C=[], add=(n,ic,l,g,c='amber')=>{if(n) C.push([ic,l,g,c])};
+  add(stWait().length,'🧾',`${stWait().length} staff entries not in Sales`,'finUnmatched()','red');
+  add(X.tbd.length,'❓',`${X.tbd.length} Day Book entries – who paid / received “To be decided”`,"go('day')",'red');
+  const finOld=DB.sales.filter(s=>num(s.finance)>0&&!s.financeReceived&&(new Date(today())-new Date(s.date))/864e5>30); add(finOld.length,'🏦',`${finOld.length} finance pending over 30 days · ${rs(finOld.reduce((a,s)=>a+num(s.finance),0))}`,"finF='Pending';go('fin')");
+  const cd=callsDue(); add(cd.length,'📞',`${cd.length} customer calls due`,"go('enq')");
+  const loss=DB.sales.filter(s=>(s.date||'').startsWith(today().slice(0,7))&&(saleMargin(s)??0)<0); add(loss.length,'📉',`${loss.length} sales this month in loss`,"salesMF='bad';go('sales')",'red');
+  const old60=X.stk.filter(x=>x.date&&(new Date(today())-new Date(x.date))/864e5>60); add(old60.length,'⏳',`${old60.length} vehicles in stock over 60 days`,"go('stock')");
+  const nP=DB.sales.filter(s=>!num(s.price)).length; add(nP,'💲',`${nP} sales without vehicle price (margin unknown)`,"go('sales')");
+  const nK=X.stk.filter(x=>!txt(x.key)).length; add(nK,'🔑',`${nK} stock vehicles without key no.`,"go('stock')");
+  add(isT&&E.length&&notM.length===E.length?1:0,'🗓️','Attendance not marked today',"go('att')");
+  const waTxt=ctrlSummary(D,X), waLink='https://wa.me/?text='+encodeURIComponent(waTxt);
+  const askDep=h=>'https://wa.me/?text='+encodeURIComponent(`${h.p.name} ji, aapke paas business ke ${rs(h.hold)} hain. Kripya aaj bank mein jama karwa dein. – ${DB.settings.name}`);
+  const askMark='https://wa.me/?text='+encodeURIComponent(`Aaj (${fd(D)}) ki attendance app mein laga dein. – ${DB.settings.name}`);
+  return `<div class="card" style="border:2px solid #222"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">🧭 Control room</h2>
+      <span class="seg"><button class="${isT?'on':''}" onclick="ctrlDay='';vMoney()">Today</button><button class="${D===y?'on':''}" onclick="ctrlDay='${y}';vMoney()">Yesterday</button></span>
+      <input type="date" value="${D}" max="${today()}" style="width:auto" onchange="ctrlDay=this.value>=today()?'':this.value;vMoney()"></div>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${rv?`<span class="muted">✔ Reviewed by ${esc(whoName(rv.by))} at ${new Date(rv.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</span>`:''}
+      <button class="btn ${rv?'':'ghost'} sm" onclick="ctrlReview('${D}')">${rv?'✔ Reviewed':'Mark reviewed'}</button>
+      <a class="btn plain sm" href="${waLink}" target="_blank" rel="noopener">📲 Send summary</a></div></div>
+    <p class="note" style="margin:8px 0 12px">Everything to run the showroom from home: what happened, who is updating, where the money is, and what needs you. Click any box to open the details.</p>
+    <h3 style="margin:0 0 8px">📅 ${new Date(D).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'})} at a glance</h3>
+    ${todayCard(D)}
+    <div class="dgrid" style="margin-top:14px">
+      <div class="card" style="margin:0"><h3 style="margin-top:0">👥 Staff on ${fd(D)}</h3>
+        ${!E.length?'<p class="muted">No employees added (Accounts → Rent & Salary).</p>':notM.length===E.length?`<span class="pill due" style="background:var(--red-soft);color:var(--red)">Attendance not marked yet</span><div class="row" style="gap:8px;margin-top:10px">${isT?`<a class="btn plain sm" href="${askMark}" target="_blank" rel="noopener">📲 Ask to mark</a>`:''}<button class="btn plain sm" onclick="attM='${m}';go('att')">Open attendance →</button></div>`
+          :`<div style="display:flex;flex-wrap:wrap;gap:8px">${st.map(([e,v])=>{const a=AT[v]; return `<span style="border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;background:${a?a[2]:'#f1f1f1'};color:${a?a[3]:'#777'}">${esc(e.name)} · ${a?a[1]:'not marked'}</span>`}).join('')}</div><p style="margin:10px 0 0"><a href="#" onclick="attM='${m}';go('att');return false">Open attendance →</a></p>`}</div>
+      <div class="card" style="margin:0"><h3 style="margin-top:0">💰 Where the cash is now</h3>
+        <div class="tgrid"><div class="ttile" style="--tb:#e6f4ea" onclick="go('cash')"><div><div class="tk">Business – cash</div><div class="tv">${rs(X.cash)}</div><div class="ts">bank ${rs(X.bank)}</div></div></div>
+        ${X.hp.filter(h=>h.hold>0.5).map(h=>`<div class="ttile" style="--tb:${h.hold>50000?'#fdecec':'#fff4e0'}" onclick="accT='partners';go('acc')"><div><div class="tk">${esc(h.p.name)}</div><div class="tv" style="color:${h.hold>50000?'var(--red)':'#a85d00'}">${rs(h.hold)}</div><div class="ts">${h.hold>50000?'⚠ big amount lying with him':'business money with him'}</div></div></div>`).join('')}</div>
+        ${big.length?`<p style="margin:10px 0 6px">More than ₹50,000 is lying with ${big.map(h=>esc(h.p.name)).join(', ')}. Ask to deposit it in the bank.</p><div class="row" style="gap:8px">${big.map(h=>`<a class="btn plain sm" href="${askDep(h)}" target="_blank" rel="noopener">📲 Ask ${esc(h.p.name)} to deposit</a>`).join('')}</div>`:''}</div></div>
+    ${C.length?`<div class="card" style="margin:14px 0 0;border:2px solid var(--red);background:#fffafa"><h3 style="margin-top:0">🚩 To check <span class="pill due" style="background:var(--red-soft);color:var(--red)">${C.length}</span></h3><div class="row" style="gap:8px;flex-wrap:wrap">${C.map(([i,l,g,c])=>`<button class="dalert ${c}" onclick="${g}">${i} ${l}</button>`).join('')}</div></div>`:'<p style="margin:14px 0 0;color:var(--green);font-weight:600">✓ Nothing to check</p>'}
+    <div style="margin-top:14px">${lastStrip()}</div></div>`;
+}
+function ctrlReview(D){const R=DB.settings.reviewed||(DB.settings.reviewed={}); if(R[D]&&!confirm('Remove “reviewed” mark for this day?')) return; if(R[D]) delete R[D]; else R[D]={at:Date.now(),by:cloudEmail||''};
+  const ks=Object.keys(R).sort(); if(ks.length>60) ks.slice(0,ks.length-60).forEach(k=>delete R[k]); save(); vMoney()}
+function ctrlSummary(D,X){
+  const S=DB.sales.filter(s=>s.date===D), dbk=DB.daybook.filter(d=>d.date===D&&!d.old), inn=dbk.filter(d=>d.type==='in'&&!d.fin).reduce((a,d)=>a+num(d.amount),0), out=dbk.filter(d=>d.type==='out'&&d.head!==H.dealer).reduce((a,d)=>a+num(d.amount),0);
+  const fin=DB.sales.filter(s=>s.financeReceived&&s.financeRecdDate===D).reduce((a,s)=>a+finRecd(s),0), calls=DB.enquiries.reduce((a,e)=>a+(e.calls||[]).filter(c=>c.date===D).length,0), newE=DB.enquiries.filter(e=>e.date===D).length;
+  return [`*${DB.settings.name} – ${fd(D)}*`,`🏍️ Sold: ${S.length}${S.length?' ('+rs(S.reduce((a,s)=>a+num(s.total),0))+')':''}`,`💵 Money in: ${rs(inn)} · Spent: ${rs(out)}`,`🏦 Finance came: ${rs(fin)}`,`📞 Calls: ${calls} · New enquiries: ${newE}`,
+    `💰 Cash in hand: ${rs(X.cash)} · Bank: ${rs(X.bank)}`,...X.hp.filter(h=>h.hold>0.5).map(h=>`   with ${h.p.name}: ${rs(h.hold)}`),`🏦 Finance pending: ${rs(X.finT)} · Customer dues: ${rs(X.duesT)}`,
+    `🏢 ${X.dBal>0?'Owe dealer':'Advance with dealer'}: ${rs(Math.abs(X.dBal))} · Stock: ${X.stk.length} (${rs(X.stkT)})`,`📊 Business worth: ${rs(X.worth)}`].join('\n');
+}
 function lastStrip(){
   const last=c=>DB.log.filter(e=>e.c===c).sort((a,b)=>b.at-a.at)[0];
   const S=[['sales','🏍️ Sales'],['daybook','📒 Day Book'],['stock','📦 Stock'],['enquiries','📞 Enquiries'],['oldveh','🛵 Old vehicles'],['attendance','🗓️ Attendance']].map(([c,l])=>{const e=last(c);
@@ -421,8 +475,8 @@ function todaySummary(){
   dlg.style.maxWidth='900px'; dlg.addEventListener('close',()=>dlg.style.maxWidth='',{once:true});
 }
 function dayShift(n){const d=new Date(dashDay||today());d.setDate(d.getDate()+n);const k=d.toISOString().slice(0,10);dashDay=k>=today()?'':k;vDash()}
-function todayCard(){
-  const D=dashDay||today(), isT=D===today(), DB_=DB.daybook.filter(d=>d.date===D&&!d.old);
+function todayCard(D0){
+  const D=D0||dashDay||today(), isT=D===today(), DB_=DB.daybook.filter(d=>d.date===D&&!d.old);
   const calls=[]; DB.enquiries.forEach(e=>(e.calls||[]).forEach(c=>{if(c.date===D) calls.push({...c,e})}));
   const who={}; calls.forEach(c=>{const k=c.by?(accUsers().find(u=>u.email===c.by)||{}).name||c.by.split('@')[0]:'office'; who[k]=(who[k]||0)+1});
   const good=calls.filter(c=>['visit','booked','finance','price','family'].includes(c.said)).length, noans=calls.filter(c=>['noans','off'].includes(c.said)).length;
@@ -435,12 +489,7 @@ function todayCard(){
   const ins=DB_.filter(d=>d.type==='in'&&!d.fin), iv=ins.reduce((a,d)=>a+num(d.amount),0), insSale=ins.filter(d=>d.saleId).reduce((a,d)=>a+num(d.amount),0);
   const heads={}; outs.forEach(d=>{const k=headOf(d)||'Other';heads[k]=(heads[k]||0)+num(d.amount)});
   const tile=(ic,bg,k,v,sub,go_)=>`<div class="ttile" style="--tb:${bg}" ${go_?`onclick="${go_}"`:''}><div class="tic">${ic}</div><div style="min-width:0"><div class="tk">${k}</div><div class="tv">${v}</div><div class="ts">${sub||'&nbsp;'}</div></div></div>`;
-  return `<div class="card tcard"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-    <h2 style="margin:0">📅 ${isT?'Today':'Day'} at a glance <span class="muted" style="font-weight:400;font-size:15px">· ${new Date(D).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span></h2>
-    <div class="row" style="gap:6px"><button class="btn plain sm" onclick="dayShift(-1)">◀ Previous day</button>${isT?'':`<button class="btn plain sm" onclick="dayShift(1)">Next ▶</button><button class="btn sm" onclick="dashDay='';vDash()">Today</button>`}
-    <input type="date" value="${D}" max="${today()}" style="width:auto" onchange="dashDay=this.value>=today()?'':this.value;vDash()"></div></div>
-  <div class="tgrid">
-    ${tile('📞','#e8f0fe','Customers called',calls.length,calls.length?`${Object.entries(who).map(([k,n])=>`${esc(k)} ${n}`).join(' · ')}${good?` · <b style="color:var(--green)">${good} positive</b>`:''}${noans?` · ${noans} no answer`:''}`:'no calls recorded',"go('enq')")}
+  const todayTiles=()=>`    ${tile('📞','#e8f0fe','Customers called',calls.length,calls.length?`${Object.entries(who).map(([k,n])=>`${esc(k)} ${n}`).join(' · ')}${good?` · <b style="color:var(--green)">${good} positive</b>`:''}${noans?` · ${noans} no answer`:''}`:'no calls recorded',"go('enq')")}
     ${tile('📝','#f3e8fd','New enquiries',newE.length,newE.slice(0,3).map(e=>esc(e.name)).join(', ')+(newE.length>3?' …':''),"go('enq')")}
     ${tile('🏍️','#e6f4ea','Sales',sales.length,sales.length?`${rs(sv)} · ${sales.slice(0,3).map(s=>esc(s.model)).join(', ')}`:'no sale',"go('sales')")}
     ${tile('📦','#fff4e0','Purchase (stock in)',buy.length,buy.length?`${rs(bv)} at cost`:'no purchase',"go('stock')")}
@@ -448,6 +497,13 @@ function todayCard(){
     ${tile('💸','#fdecec','Money spent',rs(ov),ov?Object.entries(heads).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([k,v])=>`${esc(k.replace(' Expenses',''))} ${rs(v)}`).join(' · '):'no expense',"go('day')")}
     ${tile('🏦','#e0f5f3','Finance came → dealer',rs(fv),fv?`${finIn.length} sale${finIn.length>1?'s':''} · straight to dealer a/c`:'no finance came',"finF='Received';go('fin')")}
     ${tile('🏢','#eef0f3','Paid to dealer',rs(dpv),`total to dealer today ${rs(dpv+fv)}`,"accT='dealer';go('acc')")}
+`;
+  if(D0) return `<div class="tgrid">${todayTiles()}</div>`;
+  return `<div class="card tcard"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+    <h2 style="margin:0">📅 ${isT?'Today':'Day'} at a glance <span class="muted" style="font-weight:400;font-size:15px">· ${new Date(D).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span></h2>
+    <div class="row" style="gap:6px"><button class="btn plain sm" onclick="dayShift(-1)">◀ Previous day</button>${isT?'':`<button class="btn plain sm" onclick="dayShift(1)">Next ▶</button><button class="btn sm" onclick="dashDay='';vDash()">Today</button>`}
+    <input type="date" value="${D}" max="${today()}" style="width:auto" onchange="dashDay=this.value>=today()?'':this.value;vDash()"></div></div>
+  <div class="tgrid">${todayTiles()}
   </div></div>`;
 }
 function vDash(){
