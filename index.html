@@ -43,6 +43,13 @@ main{max-width:1440px;margin:0 auto;padding:16px}
 .mhd{margin:18px 2px 8px;font-size:15px;color:#444}
 table.att th,table.att td{text-align:center;padding:5px 3px;min-width:26px;font-size:12.5px}table.att td.attc{cursor:pointer;border:1px solid #eee}table.att th.sun{background:#f4f4f2}
 .seg{display:inline-flex;border:1px solid #222;border-radius:10px;overflow:hidden}.seg button{border:0;background:#fff;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer}.seg button.on{background:#111;color:#fff}
+.posrow{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}.posrow:hover{background:#fafaf7}.posrow.tot{cursor:default;background:#f6f6f4;margin-top:4px}
+.pdot{width:10px;height:10px;border-radius:50%;flex:none}.pic{font-size:20px;width:26px;text-align:center;flex:none}
+.posbar{display:flex;height:16px;border-radius:999px;overflow:hidden;margin:14px 0 8px;background:#eee}.posbar span{display:block;height:100%}
+.attgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:4px}
+.attcard{background:#fff;border:2px solid var(--line);border-radius:16px;padding:14px}
+.attav{width:46px;height:46px;border-radius:50%;background:#9ca3af;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;flex:none}
+.attbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}.attbtns button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 2px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;line-height:1.5}
 .dhero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,#b30000,#e02424 60%,#f05252);color:#fff;border-radius:14px;padding:20px 22px;margin-bottom:14px;box-shadow:0 6px 18px rgba(180,0,0,.18)}
 .dchip{display:inline-block;background:rgba(255,255,255,.2);border-radius:999px;padding:2px 10px;font-size:12px;margin-left:6px}
 .dbtn{background:#fff!important;color:#b30000!important;border:0!important;font-weight:700}
@@ -257,6 +264,50 @@ function render(){
 
 /* ---------- dashboard ---------- */
 // ===== 💰 Money position: where is the money today =====
+// ===== 📊 Business position – finance at a glance (Control Room + Dashboard) =====
+function posData(){
+  const bal=dayBalance(null,null), A=dealerAcct(), dBal=A.purchase-A.paid, hp=holdings().filter(h=>Math.abs(h.hold)>0.5);
+  const FS=DB.sales.filter(s=>num(s.finance)>0), FG={}; FS.forEach(s=>{const k=txt(s.financer)||'—', g=FG[k]=FG[k]||{n:0,t:0,r:0,p:0,pn:0}; g.n++; g.t+=num(s.finance); g.r+=finRecd(s); if(!s.financeReceived){g.p+=num(s.finance);g.pn++}});
+  const stk=DB.stock.filter(isIn), ovIn=(DB.oldveh||[]).filter(o=>o.status!=='sold');
+  return {cash:bal.cash,bank:bal.total-bal.cash,dBal,A,hp,FG,finT:Object.values(FG).reduce((a,g)=>a+g.p,0),finAll:Object.values(FG).reduce((a,g)=>a+g.t,0),finR:Object.values(FG).reduce((a,g)=>a+g.r,0),
+    dues:DB.sales.reduce((a,s)=>a+Math.max(0,saleDue(s)),0),ovd:(DB.oldveh||[]).reduce((a,o)=>a+ovDue(o),0),stk,stkT:stk.reduce((a,x)=>a+num(x.cost),0),ovIn,ovInT:ovIn.reduce((a,o)=>a+ovCost(o),0),sp:DB.settings.spareStock||{},spT:num((DB.settings.spareStock||{}).v)};
+}
+let posOpen={};
+function posToggle(k){posOpen[k]=!posOpen[k]; const c=$('#posCard'); if(c) c.outerHTML=posCard()}
+function posCard(){
+  const P=posData(), pos=[], neg=[];
+  const row=(k,ic,l,v,sub,col,go_,det)=>({k,ic,l,v,sub,col,go_,det});
+  pos.push(row('cash','💵','Cash in hand',P.cash,'','#1e7b34',"go('cash')"));
+  if(Math.abs(P.bank)>0.5) (P.bank>0?pos:neg).push(row('bank','🏛️','Bank / UPI',Math.abs(P.bank),P.bank<0?'more paid from bank than entered in – check Day Book':'',P.bank>0?'#1a56c4':'var(--red)',"go('cash')"));
+  if(P.dBal<-0.5) pos.push(row('dealer','🏢','With dealer (advance)',-P.dBal,`purchases ${rs(P.A.purchase)} · paid ${rs(P.A.paid)}`,'#0f766e',"accT='dealer';go('acc')"));
+  const ph=P.hp.filter(h=>h.hold>0.5); if(ph.length) pos.push(row('part','🤝','With partners & staff',ph.reduce((a,h)=>a+h.hold,0),ph.map(h=>h.p.name.split(' ')[0]).join(', '),'#a85d00',"accT='partners';go('acc')",ph.map(h=>[h.p.name,h.hold])));
+  if(P.finT>0.5) pos.push(row('fin','🏦','With financers (to come)',P.finT,`${Object.values(P.FG).reduce((a,g)=>a+g.pn,0)} sales · total finance done ${rs(P.finAll)} · received ${rs(P.finR)}`,'#7b2cbf',"finF='Pending';go('fin')",Object.entries(P.FG).filter(([,g])=>g.p>0.5).sort((a,b)=>b[1].p-a[1].p).map(([k,g])=>[`${k} (${g.pn})`,g.p,`finance done ${rs(g.t)} · recd ${rs(g.r)}`])));
+  if(P.dues>0.5) pos.push(row('dues','🧾','Customers (dues)',P.dues,'','#b42318',"go('dues')"));
+  if(P.ovd>0.5) pos.push(row('ovd','🛵','Old-bike buyers (dues)',P.ovd,'','#b45309',"ovF='due';go('old')"));
+  pos.push(row('veh','🏍️','New vehicles in stock',P.stkT,`${P.stk.length} vehicles at cost`,'#c2410c',"go('stock')"));
+  if(P.ovInT>0.5) pos.push(row('old','🛵','Old vehicles in hand',P.ovInT,`${P.ovIn.length} vehicles`,'#92400e',"ovF='in';go('old')"));
+  pos.push(row('spare','🔧','Spare parts / accessories',P.spT,P.sp.date?'counted '+fd(P.sp.date):'not entered – tap to enter','#4b5563','spareSet()'));
+  if(P.dBal>0.5) neg.push(row('owe','🏢','We owe the dealer',P.dBal,`purchases ${rs(P.A.purchase)} · paid ${rs(P.A.paid)}`,'var(--red)',"accT='dealer';go('acc')"));
+  const pn=P.hp.filter(h=>h.hold<-0.5); if(pn.length) neg.push(row('pown','🤝','Business owes partners',pn.reduce((a,h)=>a-h.hold,0),pn.map(h=>h.p.name.split(' ')[0]).join(', '),'var(--red)',"accT='partners';go('acc')",pn.map(h=>[h.p.name,-h.hold])));
+  const tot=pos.reduce((a,r)=>a+r.v,0), less=neg.reduce((a,r)=>a+r.v,0), net=tot-less;
+  const line=(r,sign)=>{const pc=tot?Math.round(r.v/tot*100):0, open=posOpen[r.k];
+    return `<div class="posrow" onclick="${r.det?`posToggle('${r.k}')`:r.go_}">
+      <span class="pdot" style="background:${r.col}"></span><span class="pic">${r.ic}</span>
+      <div style="min-width:0;flex:1"><b>${esc(r.l)}</b>${r.det?` <span style="font-size:12px;color:#1a56c4;font-weight:600">${open?'▲ hide':'▼ show each'}</span>`:''}${r.sub?`<div class="sub2">${esc(r.sub)}</div>`:''}</div>
+      <div style="text-align:right"><b style="font-size:17px;color:${sign<0?'var(--red)':'inherit'}">${sign<0?'− ':''}${rs(r.v)}</b>${sign>0&&tot?`<div class="sub2">${pc}%</div>`:''}</div></div>
+      ${r.det&&open?`<div style="margin:0 0 6px 54px;border-left:3px solid ${r.col};padding-left:10px">${r.det.map(([n,v,sb])=>`<div class="row" style="justify-content:space-between;padding:4px 0;font-size:13.5px;border-bottom:1px dashed #e5e5e5"><span>${esc(n)}${sb?`<div class="sub2">${esc(sb)}</div>`:''}</span><b>${rs(v)}</b></div>`).join('')}
+        ${r.go_?`<a href="#" style="font-size:12.5px" onclick="${r.go_};return false">open full list →</a>`:''}</div>`:''}`};
+  return `<div class="card" id="posCard" style="border:2px solid #0f5132">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:flex-end">
+      <div><h2 style="margin:0">📊 Business position – finance at a glance</h2><div class="muted" style="font-size:13px">As on ${fmtIST(new Date())} · where all our money is</div></div>
+      <div style="text-align:right"><div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase">Net business worth</div><div style="font-size:30px;font-weight:800;color:#0f5132;line-height:1.1">${rs(net)}</div></div></div>
+    <div class="posbar">${pos.filter(r=>r.v>0).map(r=>`<span style="width:${tot?r.v/tot*100:0}%;background:${r.col}" title="${esc(r.l)} ${rs(r.v)}"></span>`).join('')}</div>
+    <div class="dgrid" style="margin:0">
+      <div>${pos.map(r=>line(r,1)).join('')}<div class="posrow tot"><span style="flex:1"><b>Total money & stock</b></span><b style="font-size:18px">${rs(tot)}</b></div></div>
+      <div>${neg.length?`<div class="muted" style="font-weight:700;font-size:12px;text-transform:uppercase;margin:6px 0">Less – we have to pay</div>${neg.map(r=>line(r,-1)).join('')}`:'<p class="muted">Nothing to pay to dealer / partners.</p>'}
+        <div class="posrow tot" style="background:#e6f4ea"><span style="flex:1"><b>Net business worth</b><div class="sub2">total ${rs(tot)}${less?` − to pay ${rs(less)}`:''}</div></span><b style="font-size:20px;color:#0f5132">${rs(net)}</b></div>
+        <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn plain sm" onclick="pendingReport('pdf')">📄 Pending report PDF</button><button class="btn plain sm" onclick="pendingReport('xls')">📊 Excel</button><button class="btn plain sm" onclick="go('money')">🎛️ Control Room →</button></div></div></div></div>`;
+}
 function vMoney(){
   const bal=dayBalance(null,null), cash=bal.cash, bank=bal.total-bal.cash;
   const H_=holdings(), hp=H_.filter(h=>Math.abs(h.hold)>0.5);
@@ -272,7 +323,7 @@ function vMoney(){
   const spT=num((DB.settings.spareStock||{}).v);
   const worth=cash+bank+withOthers+stkT+ovInT+spT-(dBal>0?dBal:0)-Math.min(0,holdT);
   const card=(ic,bg,k,v,sub,go_,col)=>`<div class="ttile" style="--tb:${bg}" ${go_?`onclick="${go_}"`:''}><div class="tic">${ic}</div><div style="min-width:0"><div class="tk">${k}</div><div class="tv" style="${col?'color:'+col:''}">${v}</div><div class="ts">${sub||'&nbsp;'}</div></div></div>`;
-  $('#app').innerHTML=ctrlTop({cash,bank,hp,dBal,finT,duesT,ovdT,tbd,tbdT,stkT,stk,worth,withOthers})+`
+  $('#app').innerHTML=posCard()+ctrlTop({cash,bank,hp,dBal,finT,duesT,ovdT,tbd,tbdT,stkT,stk,worth,withOthers})+`
   <h2 style="margin:22px 2px 10px">💰 Where the money is</h2>
   <div class="dhero" style="background:linear-gradient(120deg,#0f5132,#198754 60%,#33a86b)"><div><div style="font-size:14px;opacity:.85">🎛️ Control Room · where is the money · ${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
     <div style="font-size:26px;font-weight:800;margin:4px 0 2px">Business worth ${rs(worth)}</div>
@@ -436,7 +487,7 @@ function stockCard(X){
 function spareSet(){
   const sp=DB.settings.spareStock||{}, v=prompt('Value of spare parts / accessories lying in the showroom today (at purchase price) ₹',sp.v||''); if(v===null) return;
   const n=num(String(v).replace(/[,₹\s]/g,'')); if(n<0||isNaN(n)){alert('Enter an amount');return}
-  DB.settings.spareStock={v:n,date:today(),by:cloudEmail||''}; save(); vMoney(); toast('✓ Spare parts value saved');
+  DB.settings.spareStock={v:n,date:today(),by:cloudEmail||''}; save(); render(); toast('✓ Spare parts value saved');
 }
 // activity: everything entered / changed / deleted, with time and person
 let actDay='', actWho='*', actC='';
@@ -474,8 +525,42 @@ function attSet(pid,m,d,v){
   if(v) r.d[d]=v; else delete r.d[d]; r.by=cloudEmail||''; save();
 }
 function attCycle(pid,m,d){const r=attRec(pid,m), cur=r&&r.d[d]||'', ks=['',...ATT.map(x=>x[0])]; attSet(pid,m,d,ks[(ks.indexOf(cur)+1)%ks.length]); vAtt()}
-function attAllToday(v){const t=today(), m=t.slice(0,7), d=t.slice(8,10); emps().forEach(e=>{const r=attRec(e.id,m); if(!(r&&r.d[d])) attSet(e.id,m,d,v)}); vAtt(); toast('✓ Marked for today')}
+// ===== Daily attendance (simple): one card per employee, tap Present / Absent / Half / Leave =====
+let attDay='', attReg=false;
+const ATTB=[['P','✅','Present'],['A','❌','Absent'],['H','🌓','Half day'],['L','🏖️','Leave']];
+function attMark(pid,v){const D=attDay||today(), m=D.slice(0,7), d=D.slice(8,10), r=attRec(pid,m); attSet(pid,m,d,r&&r.d[d]===v?'':v); vAtt()}
+function attAllDay(){const D=attDay||today(), m=D.slice(0,7), d=D.slice(8,10); emps().forEach(e=>{const r=attRec(e.id,m); if(!(r&&r.d[d])) attSet(e.id,m,d,'P')}); vAtt(); toast('✓ All marked present')}
+function attAddEmp(){const n=txt(prompt('Employee name:')||''); if(!n) return; if(emps().some(e=>e.name.toLowerCase()===n.toLowerCase())){alert('Already in the list.');return}
+  const sal=num(prompt('Monthly salary ₹ (leave empty if not known):')||0); DB.settings.employees=[...emps(),{id:'e'+uid(),name:n,salary:sal}]; save(); vAtt(); toast('✓ '+n+' added')}
 function vAtt(){
+  const t=today(), D=attDay||t, m=D.slice(0,7), d=D.slice(8,10), E=emps(), isT=D===t, nd=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate();
+  const st=E.map(e=>{const r=attRec(e.id,m), V=Object.values(r&&r.d||{}), c=k=>V.filter(x=>x===k).length, P=c('P'),H=c('H'),A=c('A'),L=c('L'), days=P+H/2;
+    return {e,v:r&&r.d[d]||'',P,H,A,L,days,sal:num(e.salary)?Math.round(num(e.salary)*days/nd):null}});
+  const marked=st.filter(x=>x.v).length, cnt=k=>st.filter(x=>x.v===k).length;
+  const sh=n=>{const x=new Date(D);x.setDate(x.getDate()+n);const k=x.toISOString().slice(0,10);return k>=t?'':k};
+  const col={P:['#e6f4ea','#1e7b34'],A:['#fde8e8','#b42318'],H:['#fff4e0','#a85d00'],L:['#e8f0fe','#1a56c4']};
+  $('#app').innerHTML=`
+  <div class="dhero" style="background:linear-gradient(120deg,#1e3a8a,#2563eb 60%,#60a5fa)">
+    <div><div style="font-size:14px;opacity:.9">🗓️ Attendance</div><div style="font-size:26px;font-weight:800;margin:2px 0">${isT?'Today':''} ${new Date(D).toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</div>
+      <div style="opacity:.95">${E.length?`${marked} of ${E.length} marked · ✅ ${cnt('P')} present · ❌ ${cnt('A')} absent${cnt('H')?` · 🌓 ${cnt('H')} half`:''}${cnt('L')?` · 🏖️ ${cnt('L')} leave`:''}`:'No employees yet'}</div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn dbtn" onclick="attDay='${(x=>{x.setDate(x.getDate()-1);return x.toISOString().slice(0,10)})(new Date(D))}';vAtt()">◀</button>
+      <input type="date" value="${D}" max="${t}" style="width:auto;border:0;border-radius:8px" onchange="attDay=this.value>=today()?'':this.value;vAtt()">
+      ${isT?'':`<button class="btn dbtn" onclick="attDay='${sh(1)}';vAtt()">▶</button><button class="btn dbtn" onclick="attDay='';vAtt()">Today</button>`}
+      ${E.length&&marked<E.length?`<button class="btn dbtn" onclick="attAllDay()">✓ Mark all present</button>`:''}</div></div>
+  <div class="attgrid">${st.map(x=>{const c=col[x.v]; return `<div class="attcard" style="${c?`border-color:${c[1]};background:${c[0]}`:''}">
+      <div class="row" style="gap:12px;align-items:center"><div class="attav" style="${c?`background:${c[1]}`:''}">${esc(x.e.name.trim()[0]||'?').toUpperCase()}</div>
+        <div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:800">${esc(x.e.name)}</div><div class="sub2">${x.v?`<b style="color:${c[1]}">${ATTB.find(b=>b[0]===x.v)[2]}</b>`:'<span style="color:var(--red)">not marked</span>'} · this month ${x.days} day${x.days===1?'':'s'}${x.sal!=null?' · '+rs(x.sal):''}</div></div></div>
+      <div class="attbtns">${ATTB.map(([k,ic,l])=>`<button class="${x.v===k?'on':''}" style="${x.v===k?`background:${col[k][1]};color:#fff;border-color:${col[k][1]}`:''}" onclick="attMark('${x.e.id}','${k}')">${ic}<br>${l}</button>`).join('')}</div></div>`}).join('')}
+    <div class="attcard" style="border-style:dashed;display:flex;align-items:center;justify-content:center;cursor:pointer;min-height:120px" onclick="attAddEmp()"><b style="color:#1a56c4">➕ Add employee</b></div></div>
+  <div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <h3 style="margin:0">📅 ${mLabel(m)} – month summary</h3>
+    <div class="row" style="gap:8px"><button class="btn plain sm" onclick="attReg=!attReg;attM='${m}';vAtt()">${attReg?'▲ Hide full register':'▼ Show full month register'}</button><button class="btn plain sm" onclick="accT='rent';go('acc')">Salaries →</button></div></div>
+    <div class="tablewrap" style="margin-top:10px"><table class="nice"><thead><tr><th>Employee</th><th class="num">✅ Present</th><th class="num">🌓 Half</th><th class="num">❌ Absent</th><th class="num">🏖️ Leave</th><th class="num">Days</th><th class="num">Salary for days</th></tr></thead><tbody>
+    ${st.map(x=>`<tr><td><b>${esc(x.e.name)}</b>${num(x.e.salary)?`<div class="sub2">${rs(x.e.salary)}/month</div>`:''}</td><td class="num">${x.P}</td><td class="num">${x.H}</td><td class="num">${x.A}</td><td class="num">${x.L}</td><td class="num"><b>${x.days}</b></td><td class="num">${x.sal==null?'<span class="muted">set salary</span>':rs(x.sal)}</td></tr>`).join('')}</tbody></table></div>
+    ${attReg?`<div style="margin-top:12px">${(attM=m,attRegHTML())}</div>`:''}</div>`;
+}
+function attAllToday(v){const t=today(), m=t.slice(0,7), d=t.slice(8,10); emps().forEach(e=>{const r=attRec(e.id,m); if(!(r&&r.d[d])) attSet(e.id,m,d,v)}); vAtt(); toast('✓ Marked for today')}
+function attRegHTML(){
   const m=attM||curMonth(), y=+m.slice(0,4), mo=+m.slice(5,7), nd=new Date(y,mo,0).getDate(), E=emps(), t=today();
   const days=[...Array(nd)].map((_,i)=>String(i+1).padStart(2,'0')), dow=d=>new Date(y,mo-1,+d).getDay();
   const cell=(e,d)=>{const r=attRec(e.id,m), v=r&&r.d[d]||'', a=ATT.find(x=>x[0]===v), fut=m+'-'+d>t, sun=dow(d)===0;
@@ -484,10 +569,10 @@ function vAtt(){
     return {P,A,H:Hh,L,paid,sal:num(e.salary)?Math.round(num(e.salary)*paid/nd):null}};
   const mm=[]; for(let i=0;i<12;i++){const d=new Date(curMonth()+'-01');d.setMonth(d.getMonth()-i);mm.push(d.toISOString().slice(0,7))}
   const tD=t.slice(8,10), todayList=t.startsWith(m)?E.map(e=>{const r=attRec(e.id,m);return [e,r&&r.d[tD]||'']}):[];
-  $('#app').innerHTML=`
+  return `
   <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
     <h2 style="margin:0">🗓️ Attendance register</h2>
-    <div class="row" style="gap:6px;flex-wrap:wrap"><select style="width:auto" onchange="attM=this.value;vAtt()">${mm.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mLabel(x)}</option>`).join('')}</select>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><select style="width:auto" onchange="attDay=this.value===curMonth()?'':this.value+'-01';vAtt()">${mm.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mLabel(x)}</option>`).join('')}</select>
     ${t.startsWith(m)?`<button class="btn sm" onclick="attAllToday('P')">✓ All present today</button>`:''}<button class="btn plain sm" onclick="printApp()">🖨 Print</button></div></div>
   ${!E.length?`<p class="warn">No employees yet. Add them in <a href="#" onclick="accT='rent';go('acc');return false">Accounts → Rent & Salary → Employees</a>.</p>`:`
   ${todayList.length?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><b style="align-self:center">Today:</b>${todayList.map(([e,v])=>`<span style="display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 12px;font-size:13px"><b>${esc(e.name)}</b>${ATT.map(([k,l,bg,fg])=>`<button class="btn plain sm" style="border-radius:999px;padding:3px 9px;${v===k?`background:${bg};color:${fg};border-color:${fg}`:''}" onclick="attSet('${e.id}','${m}','${tD}','${v===k?'':k}');vAtt()" title="${l}">${k}</button>`).join('')}</span>`).join('')}</div>`:''}
@@ -606,6 +691,7 @@ function vDash(){
   </div>
   ${alerts.length?`<div class="card" style="padding:12px 14px"><div style="font-weight:700;margin-bottom:8px">⚡ Needs attention today</div><div class="row" style="gap:8px;flex-wrap:wrap">${alerts.map(([i,l,g,c])=>`<button class="dalert ${c}" onclick="${g}">${i} ${l}</button>`).join('')}</div></div>`:`<div class="card" style="padding:12px 14px;color:var(--green);font-weight:600">✓ Nothing urgent today</div>`}
   ${todayCard()}
+  ${posCard()}
   <h3 style="margin:18px 2px 10px;font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">This month &amp; overall</h3>
   <div class="stats dstats">
     ${kpi('🏍️','Sold this month',`${monthSales.length}`,`${rs(monthSales.reduce((a,s)=>a+num(s.total),0))} · today ${todaySales.length}`,'',"go('sales')")}
@@ -1259,7 +1345,7 @@ function headOf(d){ if(d.head) return d.head; if(d.saleId) return d.fin?'Finance
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const mLabel=m=>m?MN[+m.slice(5,7)-1]+' '+m.slice(0,4):'';
 const curMonth=()=>today().slice(0,7);
-const emps=()=>{const S=DB.settings; if(!S.employees){S.employees=[{id:'e1',name:'Raman',salary:0},{id:'e2',name:'Sahil',salary:0}]} return S.employees};
+const emps=()=>{const S=DB.settings; if(!S.employees){S.employees=[{id:'e1',name:'Raman',salary:0},{id:'e2',name:'Sahil',salary:0}]} if(!S.empGurv){S.empGurv=1; if(!S.employees.some(e=>/gurvinder/i.test(e.name))) S.employees.push({id:'e_gurvinder',name:'Gurvinder Singh',salary:0})} return S.employees};
 const owners=()=>{const S=DB.settings; if(!S.owners){const L=S.landlord||{}; S.owners=[{id:'landlord',name:L.name||'Shubham',rent:num(L.rent)},{id:'o2',name:'Ruchi',rent:0}]} return S.owners};
 const isOwner=id=>owners().some(o=>o.id===id);
 const epName=id=>{const o=owners().find(x=>x.id===id); if(o) return o.name; return (emps().find(e=>e.id===id)||{}).name||'?'};
@@ -3230,7 +3316,7 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_BUILD='2026-11-30T11:16';
+const APP_BUILD='2026-11-30T11:41';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
