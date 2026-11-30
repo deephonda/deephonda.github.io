@@ -121,6 +121,7 @@ dialog .df{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8
 #print{display:none}
 @media print{
   @page{margin:8mm}
+  #print .papp{font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}#print .papp .card,#print .papp .ttile,#print .papp .dhero{break-inside:avoid}#print .papp .tgrid{grid-template-columns:repeat(4,1fr)!important}#print .papp .dgrid{grid-template-columns:1fr 1fr!important}#print .papp .tv{font-size:16px}#print .papp .tic{display:none}
   body>*:not(#print){display:none!important}
   #print .rp h2{font-size:15px;margin:14px 0 6px;color:#b91c1c;border-bottom:1px solid #ccc;padding-bottom:3px}
   #print .rp table{width:100%;border-collapse:collapse;margin-bottom:6px}
@@ -275,7 +276,7 @@ function vMoney(){
   <div class="dhero" style="background:linear-gradient(120deg,#0f5132,#198754 60%,#33a86b)"><div><div style="font-size:14px;opacity:.85">🎛️ Control Room · where is the money · ${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
     <div style="font-size:26px;font-weight:800;margin:4px 0 2px">Business worth ${rs(worth)}</div>
     <div style="opacity:.9">Cash + bank ${rs(cash+bank)} · with others ${rs(withOthers)} · stock ${rs(stkT+ovInT)}${dBal>0.5?` · owe dealer ${rs(dBal)}`:''}</div></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn dbtn" onclick="pendingReport('pdf')">📄 PDF</button><button class="btn dbtn" onclick="pendingReport('xls')">📊 Excel</button><button class="btn dbtn" onclick="document.getElementById('actCard').scrollIntoView({behavior:'smooth'})">🕒 Activity</button><button class="btn dbtn" onclick="window.print()">🖨 Print</button></div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn dbtn" onclick="pendingReport('pdf')">📄 PDF</button><button class="btn dbtn" onclick="pendingReport('xls')">📊 Excel</button><button class="btn dbtn" onclick="document.getElementById('actCard').scrollIntoView({behavior:'smooth'})">🕒 Activity</button><button class="btn dbtn" onclick="printApp()">🖨 Print</button></div></div>
   ${lenaDena({cash,bank,hp,dBal,FG,finT,duesT,ovdT,tbdT,stkT,ovInT})}
   <h3 class="mhd">🏦 With the business</h3><div class="tgrid">
     ${card('💵','#e6f4ea','Cash in hand',rs(cash),'Cash Book balance',"go('cash')")}
@@ -377,6 +378,13 @@ function ctrlTop(X){
     ${C.length?`<div class="card" style="margin:14px 0 0;border:2px solid var(--red);background:#fffafa"><h3 style="margin-top:0">🚩 To check <span class="pill due" style="background:var(--red-soft);color:var(--red)">${C.length}</span></h3><div class="row" style="gap:8px;flex-wrap:wrap">${C.map(([i,l,g,c])=>`<button class="dalert ${c}" onclick="${g}">${i} ${l}</button>`).join('')}</div></div>`:'<p style="margin:14px 0 0;color:var(--green);font-weight:600">✓ Nothing to check</p>'}
     <div style="margin-top:14px">${lastStrip()}</div></div>`;
 }
+// print exactly what is on the screen (Control Room, Attendance…) – buttons and filters left out
+function printApp(){
+  const c=$('#app').cloneNode(true);
+  c.querySelectorAll('button:not(.dalert),select,input,.seg,.langsw,label.btn,a.btn').forEach(e=>e.remove());
+  $('#print').innerHTML=`<div class="papp"><div style="display:flex;justify-content:space-between;border-bottom:2px solid #c00;padding-bottom:4px;margin-bottom:8px"><b style="color:#c00;font-size:16px">${esc(DB.settings.name)}</b><span style="font-size:11px">Printed ${esc(fmtIST(new Date()))}</span></div>${c.innerHTML}</div>`;
+  setTimeout(()=>window.print(),50);
+}
 function ctrlReview(D){const R=DB.settings.reviewed||(DB.settings.reviewed={}); if(R[D]&&!confirm('Remove “reviewed” mark for this day?')) return; if(R[D]) delete R[D]; else R[D]={at:Date.now(),by:cloudEmail||''};
   const ks=Object.keys(R).sort(); if(ks.length>60) ks.slice(0,ks.length-60).forEach(k=>delete R[k]); save(); vMoney()}
 function ctrlSummary(D,X){
@@ -459,7 +467,7 @@ function vAtt(){
   <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
     <h2 style="margin:0">🗓️ Attendance register</h2>
     <div class="row" style="gap:6px;flex-wrap:wrap"><select style="width:auto" onchange="attM=this.value;vAtt()">${mm.map(x=>`<option value="${x}" ${x===m?'selected':''}>${mLabel(x)}</option>`).join('')}</select>
-    ${t.startsWith(m)?`<button class="btn sm" onclick="attAllToday('P')">✓ All present today</button>`:''}<button class="btn plain sm" onclick="window.print()">🖨 Print</button></div></div>
+    ${t.startsWith(m)?`<button class="btn sm" onclick="attAllToday('P')">✓ All present today</button>`:''}<button class="btn plain sm" onclick="printApp()">🖨 Print</button></div></div>
   ${!E.length?`<p class="warn">No employees yet. Add them in <a href="#" onclick="accT='rent';go('acc');return false">Accounts → Rent & Salary → Employees</a>.</p>`:`
   ${todayList.length?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><b style="align-self:center">Today:</b>${todayList.map(([e,v])=>`<span style="display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 12px;font-size:13px"><b>${esc(e.name)}</b>${ATT.map(([k,l,bg,fg])=>`<button class="btn plain sm" style="border-radius:999px;padding:3px 9px;${v===k?`background:${bg};color:${fg};border-color:${fg}`:''}" onclick="attSet('${e.id}','${m}','${tD}','${v===k?'':k}');vAtt()" title="${l}">${k}</button>`).join('')}</span>`).join('')}</div>`:''}
   <div class="tablewrap"><table class="att"><tr><th style="text-align:left">Employee</th>${days.map(d=>`<th class="${dow(d)===0?'sun':''}">${+d}<div style="font-size:9px;font-weight:400">${'SMTWTFS'[dow(d)]}</div></th>`).join('')}<th>P</th><th>½</th><th>A</th><th>L</th><th>Days</th><th>Salary</th></tr>
@@ -3201,7 +3209,7 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_BUILD='2026-11-30T11:01';
+const APP_BUILD='2026-11-30T11:03';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
