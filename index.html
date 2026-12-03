@@ -2813,9 +2813,44 @@ function pdfTable(head,rows,foot,numCols=[]){
   <tbody>${rows.map((r,ri)=>`<tr style="page-break-inside:avoid;background:${ri%2?'#f8f8f8':'#fff'}">${r.map((v,i)=>`<td style="${B}${al(i)}${neg(v)}${dt(v)}">${esc(noEmo(v))}</td>`).join('')}</tr>`).join('')}
   ${(foot||[]).map(r=>`<tr style="font-weight:700;background:#f1eaea;page-break-inside:avoid">${r.length===1?`<td colspan="${head.length}" style="${B}border-top:2px solid #7a0000">${esc(r[0])}</td>`:[...r,...Array(Math.max(0,head.length-r.length)).fill('')].map((v,i)=>`<td style="${B}${al(i)}border-top:2px solid #7a0000">${esc(noEmo(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
+// Long reports are cut into page-sized parts (~690px = one A4 landscape page) before turning them into the PDF: Safari / iPhone / iPad cannot draw one very tall picture
+// (about 16 million pixels max), so a long dealer ledger used to fail there. Each part becomes its own page(s); table headers repeat.
+function pdfChunks(root){
+  const LIM=655, host=document.createElement('div'); host.style.cssText='position:absolute;left:-30000px;top:0;width:1040px;background:#fff';
+  document.body.appendChild(host); host.appendChild(root);
+  if(root.offsetHeight<=LIM){ host.remove(); return [root] }
+  const out=[], styles=[...root.querySelectorAll('style')]; let cur=null, map=null;
+  const open=path=>{ cur=root.cloneNode(false); styles.forEach(x=>cur.appendChild(x.cloneNode(true))); host.appendChild(cur); out.push(cur); map=new Map(); let pp=cur; path.forEach(a=>{const c=a.cloneNode(false); pp.appendChild(c); map.set(a,c); pp=c}) };
+  const par=path=>path.length?map.get(path[path.length-1]):cur;
+  const over=()=>cur.offsetHeight>LIM;
+  const table=(node,path)=>{
+    let head=node.tHead, rows=[...node.rows].filter(r=>!head||r.parentNode!==head), foot=node.tFoot; rows=rows.filter(r=>!foot||r.parentNode!==foot);
+    let hrow=null; if(!head&&rows[0]&&rows[0].querySelector('th')&&!rows[0].querySelector('td')){hrow=rows.shift()}
+    let t, tb; const mk=()=>{ t=node.cloneNode(false); if(head) t.appendChild(head.cloneNode(true)); tb=document.createElement('tbody'); if(hrow) tb.appendChild(hrow.cloneNode(true)); t.appendChild(tb); par(path).appendChild(t) };
+    mk(); rows.forEach((r,i)=>{ const c=r.cloneNode(true); tb.appendChild(c); if(over()&&tb.rows.length>(hrow?2:1)){ c.remove(); open(path); mk(); tb.appendChild(c) } });
+    if(foot){ const f=foot.cloneNode(true); t.appendChild(f); if(over()&&tb.rows.length>(hrow?2:1)){ const last=tb.rows[tb.rows.length-1]; last.remove(); f.remove(); open(path); mk(); tb.appendChild(last); t.appendChild(f) } }
+  };
+  const walk=(node,path)=>{
+    if(node.nodeType!==1){ if(node.nodeType===3&&node.textContent.trim()) par(path).appendChild(node.cloneNode(true)); return }
+    if(node.tagName==='STYLE') return;
+    if(node.style&&node.style.pageBreakBefore==='always'){ if(cur.textContent.trim()) open(path); return }
+    if(node.tagName==='TABLE'&&node.offsetHeight>LIM*0.35){ table(node,path); return }
+    const h=node.offsetHeight;
+    if(h<=LIM*0.6||!node.children.length||node.tagName==='TABLE'){ const c=node.cloneNode(true); par(path).appendChild(c);
+      if(over()&&cur.offsetHeight-c.offsetHeight>40){ c.remove(); open(path); par(path).appendChild(c) } return }
+    const c=node.cloneNode(false); par(path).appendChild(c); map.set(node,c);
+    [...node.childNodes].forEach(ch=>walk(ch,[...path,node]));
+  };
+  open([]); [...root.childNodes].forEach(ch=>walk(ch,[]));
+  host.remove(); return out.filter(c=>c.textContent.trim());
+}
 async function pdfMake(el,title){
-  const pdf=await html2pdf().set({margin:[8,8,12,8],image:{type:'jpeg',quality:0.95},html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},
-    jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:'tr'}}).from(el).toPdf().get('pdf');
+  const parts=pdfChunks(el);
+  const opt={margin:[8,8,12,8],image:{type:'jpeg',quality:0.92},html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},
+    jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:'tr'}};
+  let w=html2pdf().set(opt).from(parts[0]).toPdf();
+  for(let i=1;i<parts.length;i++){ const part=parts[i]; w=w.get('pdf').then(pdf=>{pdf.addPage()}).from(part).toContainer().toCanvas().toPdf() }
+  const pdf=await w.get('pdf');
   try{ const n=pdf.internal.getNumberOfPages(), W=pdf.internal.pageSize.getWidth(), Hh=pdf.internal.pageSize.getHeight(), t=String((DB.settings.name||'')+'  |  '+title).replace(/[^\x20-\x7E]/g,'').replace(/\s+/g,' ');
     for(let i=1;i<=n;i++){ pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(140); pdf.setDrawColor(225); pdf.line(8,Hh-9,W-8,Hh-9); pdf.text(t,8,Hh-5); pdf.text('Page '+i+' of '+n,W-8,Hh-5,{align:'right'}) } }catch(e){}
   return pdf.output('blob') }
@@ -3555,8 +3590,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=57;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-03T20:40';
+const APP_NO=58;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-03T20:46';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
