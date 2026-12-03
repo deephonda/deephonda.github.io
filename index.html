@@ -799,7 +799,7 @@ function vDash(){
   <h3 style="margin:18px 2px 10px;font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">This month &amp; overall</h3>
   <div class="stats dstats">
     ${kpi('🏍️','Sold this month',`${monthSales.length}`,`${rs(monthSales.reduce((a,s)=>a+num(s.total),0))} · today ${todaySales.length}`,'',"go('sales')")}
-    ${kpi('📈','Margin this month',mk.length?(mT<0?'− ':'')+rs(Math.abs(mT)):'—',mk.length?`${mk.length} of ${monthSales.length} sales · avg ${rs(Math.round(mT/mk.length))}${loss?` · <b style="color:var(--red)">${loss} loss</b>`:''}`:'enter prices / RTO to see',mT<0?'var(--red)':'var(--green)',"go('sales')")}
+    ${kpi('📈','Margin this month',mk.length?(mT<0?'− ':'')+rs(Math.abs(mT)):'—',mk.length?`${mk.length} of ${monthSales.length} sales · avg ${rs(Math.round(mT/mk.length))}${loss?` · <b style="color:var(--red)">${loss} loss</b>`:''}`:'enter prices / RTO to see',mT<0?'var(--red)':'var(--green)',"mrFrom=today().slice(0,8)+'01';mrTo='';mrM='';mrF='';marginReport()")}
     ${kpi('📦','Vehicles in stock',inStock.length,stockVal?`${rs(stockVal)} at cost`:'','var(--red)',"go('stock')")}
     ${kpi('💵','Cash in hand',rs(bal.cash),`Cash + bank ${rs(bal.total)}`,'',"go('cash')")}
     ${kpi('🏦','Finance pending',rs(finPendT),`${finPend.length} sales${finOld.length?` · <b style="color:var(--red)">${finOld.length} over 30d</b>`:''}`,'var(--amber)',"finF='Pending';go('fin')")}
@@ -1226,6 +1226,56 @@ function marginBreak(s){
   ${num(s.discount)?`− discount ${rs(s.discount)} `:''}− purchase ${c!=null?rs(c):'<b style="color:var(--amber)">not entered</b>'}
   = <b>${saleMargin(s)==null?'—':marginCell(s)}</b>${num(s.extra)?`<div class="sub2">Accessories ${rs(s.extra)} not counted in margin.</div>`:''}`;
 }
+// ===== Margin report: bought at / sold at / margin for every vehicle sold =====
+let mrFrom='', mrTo='', mrM='', mrF='', mrSort='date';
+const MR_ST={loss:['Loss','#b30000','#fde8e8'],zero:['No margin','#8a3b00','#ffe9d6'],low:['Low margin','#8a5a00','#fff3c4'],ok:['Good','#127a2e','#e5f6ea'],na:['Data missing','#555','#eef1f5']};
+function mrRows(all){ return DB.sales.filter(x=>all||((!mrFrom||x.date>=mrFrom)&&(!mrTo||x.date<=mrTo)&&(!mrM||txt(x.model)===mrM))).map(x=>{
+    const st=DB.stock.find(v=>v.id===x.stockId)||{}, m=saleMargin(x), g=saleChg(x), cost=saleCost(x), why=marginWhy(x);
+    const k=m==null?'na':m<0?'loss':Math.abs(m)<1?'zero':m<lowM()?'low':'ok';
+    return {x,st,m,cost,chg:g?g.v:null,est:g&&g.est,why,k,pct:m!=null&&cost?m*100/cost:null,days:st.date&&x.date?Math.max(0,Math.round((new Date(x.date)-new Date(st.date))/864e5)):''} })
+  .filter(r=>all||!mrF||r.k===mrF||(mrF==='bad'&&['loss','zero','low'].includes(r.k)))
+  .sort((a,b)=>mrSort==='m'?((a.m??1e12)-(b.m??1e12)):mrSort==='mdesc'?((b.m??-1e12)-(a.m??-1e12)):(b.x.date||'').localeCompare(a.x.date||'')||num(b.x.inv)-num(a.x.inv)) }
+function mrSum(L){ const K=L.filter(r=>r.m!=null), c=k=>L.filter(r=>r.k===k).length;
+  return {n:L.length,k:K.length,cost:K.reduce((a,r)=>a+r.cost,0),sale:K.reduce((a,r)=>a+num(r.x.price),0),chg:K.reduce((a,r)=>a+r.chg,0),disc:K.reduce((a,r)=>a+num(r.x.discount),0),m:K.reduce((a,r)=>a+r.m,0),loss:c('loss'),zero:c('zero'),low:c('low'),ok:c('ok'),na:c('na'),
+    lossAmt:L.filter(r=>r.k==='loss').reduce((a,r)=>a+r.m,0)} }
+const mrWhy=w=>w==='price'?'Sale price not entered':w==='cost'?'Purchase rate not entered':w==='chg'?'RTO / insurance not entered':'';
+function marginReport(){
+  const L=mrRows(), S=mrSum(L), all=[...new Set(DB.sales.map(x=>txt(x.model)).filter(Boolean))].sort();
+  const pill=k=>`<span style="display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;color:${MR_ST[k][1]};background:${MR_ST[k][2]}">${MR_ST[k][0]}</span>`;
+  const box=(k,label,v,sub,col,f)=>`<div class="stat" style="cursor:${f!=null?'pointer':'default'};${f!=null&&mrF===f?'outline:2px solid var(--red)':''}" ${f!=null?`onclick="mrF=mrF==='${f}'?'':'${f}';marginReport()"`:''}><div class="k">${label}</div><div class="v" style="color:${col||'inherit'}">${v}</div>${sub?`<div class="sub2">${sub}</div>`:''}</div>`;
+  const mc=r=>r.m==null?`<span class="muted" title="${mrWhy(r.why)}">—</span>`:`<b style="color:${MR_ST[r.k][1]}">${r.m<0?'−':''}${rs(Math.abs(r.m))}</b>`;
+  openDlg('📈 Margin report – bought at, sold at, margin',`
+   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+    <label style="margin:0">From<input type="date" style="width:auto" value="${mrFrom}" onchange="mrFrom=this.value;marginReport()"></label>
+    <label style="margin:0">To<input type="date" style="width:auto" value="${mrTo}" onchange="mrTo=this.value;marginReport()"></label>
+    <label style="margin:0">Model<select style="width:auto" onchange="mrM=this.value;marginReport()"><option value="">All models</option>${all.map(m=>`<option ${m===mrM?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
+    <label style="margin:0">Show<select style="width:auto" onchange="mrF=this.value;marginReport()">${[['','All sales'],['bad','Loss + no margin + low'],['loss','Loss only'],['zero','No margin only'],['low','Low margin only'],['ok','Good margin only'],['na','Data missing']].map(([v,t])=>`<option value="${v}" ${v===mrF?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label style="margin:0">Sort<select style="width:auto" onchange="mrSort=this.value;marginReport()">${[['date','Latest sale first'],['m','Lowest margin first'],['mdesc','Highest margin first']].map(([v,t])=>`<option value="${v}" ${v===mrSort?'selected':''}>${t}</option>`).join('')}</select></label>
+    ${mrFrom||mrTo||mrM||mrF?`<button class="btn plain sm" onclick="mrFrom=mrTo=mrM=mrF='';marginReport()">✕ Clear</button>`:''}</div>
+   <div class="stats" style="margin-bottom:12px">
+    ${box('','Vehicles sold',S.n,S.na?`${S.k} with full data`:'')}
+    ${box('','Bought for (total)',rs(S.cost),'purchase rate')}
+    ${box('','Sold for (total)',rs(S.sale),'on-road price')}
+    ${box('','Total margin',(S.m<0?'−':'')+rs(Math.abs(S.m)),S.k?'avg '+rs(Math.round(S.m/S.k))+' per vehicle':'',S.m<0?'var(--red)':'var(--green)')}
+    ${box('','In loss',S.loss,S.loss?'total '+rs(Math.abs(S.lossAmt))+' lost':'none','var(--red)','loss')}
+    ${box('','No margin',S.zero,'sold at cost','#8a3b00','zero')}
+    ${box('','Low margin',S.low,'below '+rs(lowM()),'#8a5a00','low')}
+    ${box('','Data missing',S.na,'rate / price not entered','#555','na')}</div>
+   <div class="tablewrap" style="max-height:58vh"><table class="nice"><thead><tr><th>Sale date</th><th>Sale challan</th><th>Customer</th><th>Vehicle</th><th>Bought on</th><th class="num">Bought at</th><th class="num">Sold at</th><th class="num">RTO / ins.</th><th class="num">Discount</th><th class="num">Margin</th><th class="num">Margin %</th><th>Status</th></tr></thead><tbody>
+   ${L.map(r=>`<tr class="click" onclick="if(!event.target.closest('a,button')){dlg.close();viewSale('${r.x.id}')}" style="${r.k==='loss'?'background:#fff5f5':r.k==='zero'?'background:#fff8f0':''}">
+     <td>${fd(r.x.date)}</td><td><b>${esc(r.x.schallan||'—')}</b><div class="sub2">Rcpt #${r.x.inv}</div></td><td>${esc(r.x.name)}${r.x.phone?`<div class="sub2">${esc(r.x.phone)}</div>`:''}</td>
+     <td>${esc(r.x.model)} <span class="sub2">${esc(r.x.colour||'')}</span><div class="sub2 mono">${esc(r.x.chassis||'')}</div></td>
+     <td>${r.st.date?fd(r.st.date):'—'}${r.days!==''?`<div class="sub2">${r.days} days in stock</div>`:''}</td>
+     <td class="num">${r.cost!=null?rs(r.cost):`<a href="#" onclick="dlg.close();${r.st.id?`editStock('${r.st.id}')`:"go('stock')"};return false" style="color:var(--amber)">+ Rate</a>`}</td>
+     <td class="num">${num(r.x.price)?rs(r.x.price):'<span style="color:var(--amber)">—</span>'}${num(r.x.extra)?`<div class="sub2">+ acc. ${rs(r.x.extra)}</div>`:''}</td>
+     <td class="num">${r.chg!=null?rs(r.chg)+(r.est?'<div class="sub2">usual</div>':''):`<a href="#" onclick="dlg.close();setCharges('${r.x.id}');return false" style="color:var(--amber)">+ Enter</a>`}</td>
+     <td class="num">${num(r.x.discount)?rs(r.x.discount):'—'}</td><td class="num">${mc(r)}</td><td class="num">${r.pct!=null?r.pct.toFixed(1)+'%':'—'}</td>
+     <td>${pill(r.k)}${r.k==='na'?`<div class="sub2">${mrWhy(r.why)}</div>`:''}</td></tr>`).join('')||'<tr><td colspan="12" class="muted">No sales for this choice.</td></tr>'}</tbody>
+   <tfoot><tr class="tot"><td colspan="5">Total (${S.n} vehicles${S.na?`, margin on ${S.k}`:''})</td><td class="num">${rs(S.cost)}</td><td class="num">${rs(S.sale)}</td><td class="num">${rs(S.chg)}</td><td class="num">${rs(S.disc)}</td><td class="num">${(S.m<0?'−':'')+rs(Math.abs(S.m))}</td><td class="num">${S.cost?(S.m*100/S.cost).toFixed(1)+'%':'—'}</td><td></td></tr></tfoot></table></div>
+   <p class="note">Margin = sale price (on-road) − RTO / insurance / HSRP − discount − purchase rate. Accessories are not counted. Low margin = below ${rs(lowM())} (change in Settings).</p>`,
+  `<button class="btn plain" onclick="pdfExport('margin')">📄 PDF</button><button class="btn plain" onclick="csv('margin')">📊 Excel</button><button class="btn" onclick="dlg.close()">Close</button>`);
+  dlg.style.maxWidth='1300px'; dlg.style.width='97vw'; dlg.addEventListener('close',()=>{dlg.style.maxWidth='';dlg.style.width=''},{once:true});
+}
 function setCharges(id){
   const s=DB.sales.find(x=>x.id===id); if(!s) return;
   openDlg('RTO / insurance – '+s.name,`<p class="muted" style="margin-top:0">On-road price ${rs(s.price)}. Enter the money paid out of this price that is not showroom income.</p>
@@ -1292,7 +1342,7 @@ function vSales(){
   $('#app').innerHTML=`<div class="card"><div class="row" style="margin-bottom:14px;row-gap:10px"><h2 class="grow" style="margin:0;min-width:160px">Sale register</h2>
   <input placeholder="Search name / mobile / chassis…" style="max-width:260px" value="${esc(salesQ)}" oninput="salesQ=this.value;salesList()">
   ${holders().length?`<select style="width:auto" onchange="salesW=this.value;salesList()"><option value="">Money with: all</option><option value="biz" ${salesW==='biz'?'selected':''}>Money with: Business</option>${holders().map(p=>`<option value="${p.id}" ${salesW===p.id?'selected':''}>Money with: ${esc(p.name)}</option>`).join('')}</select>`:''}
-  <button class="btn plain sm" onclick="csv('sales')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('sales')">📄 PDF</button>${impBtn('sales')}${photoBtn('aiSale','Sales from bill photos (many at once)')}${CLOUD?`<button class="btn plain sm" onclick="staffEntries()">🧾 Staff entries (${FINQ.length})</button>`:''}<button class="btn" onclick="newSale()">+ New sale</button></div><div id="salesList"></div></div>`;
+  <button class="btn sm" style="background:#127a2e" onclick="marginReport()">📈 Margin report</button><button class="btn plain sm" onclick="csv('sales')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('sales')">📄 PDF</button>${impBtn('sales')}${photoBtn('aiSale','Sales from bill photos (many at once)')}${CLOUD?`<button class="btn plain sm" onclick="staffEntries()">🧾 Staff entries (${FINQ.length})</button>`:''}<button class="btn" onclick="newSale()">+ New sale</button></div><div id="salesList"></div></div>`;
   salesList(); const b=dupBanner()+finBanner(); if(b) $('#app').insertAdjacentHTML('afterbegin',b);
 }
 function salesList(){
@@ -2341,6 +2391,7 @@ function csv(which){
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
     dealerLedger:[['date','type','part','ref','how','pur','paid','bal'],()=>dealerLedger()],
     rates:[['model','effectiveFrom','effectiveTo','purchaseRate','vehicles','changeVsPrevious','remarks'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,effectiveFrom:r.from,effectiveTo:i===g.P.length-1?'Current':r.to,purchaseRate:r.rate,vehicles:r.n,changeVsPrevious:i?r.rate-g.P[i-1].rate:'',remarks:i?(r.rate>g.P[i-1].rate?'Increased':'Decreased'):'Opening rate'})),...(g.P.length>1?[{model:k,effectiveFrom:'',effectiveTo:'',purchaseRate:'',vehicles:'',changeVsPrevious:g.diff,remarks:'Net change: '+g.first.rate+' to '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,remarks:'Purchase rate not entered'}]:[])])],
+    margin:[['saleDate','saleChallan','receipt','customer','mobile','model','colour','chassis','boughtOn','daysInStock','boughtAt','soldAt','rtoInsurance','discount','margin','marginPercent','status','note'],()=>mrRows().map(r=>({saleDate:r.x.date,saleChallan:r.x.schallan||'',receipt:r.x.inv,customer:r.x.name,mobile:r.x.phone||'',model:r.x.model,colour:r.x.colour||'',chassis:r.x.chassis||'',boughtOn:r.st.date||'',daysInStock:r.days,boughtAt:r.cost??'',soldAt:num(r.x.price)||'',rtoInsurance:r.chg??'',discount:num(r.x.discount)||'',margin:r.m==null?'':Math.round(r.m),marginPercent:r.pct==null?'':r.pct.toFixed(1),status:MR_ST[r.k][0],note:mrWhy(r.why)}))],
     rateVehicles:[['date','challan','model','colour','engine','chassis','cost','status'],()=>prRows()],
     enquiries:[['no','date','name','phone','model','exchange','followUp','status','lastSaid','lastCall','notes'],()=>enqRows()],
     dealer:[['date','amount','mode','paidBy','ref','challans','particulars'],()=>oldest(dpRows()).map(r=>({...r,paidBy:PB(r)}))],
@@ -2626,6 +2677,15 @@ function pdfData(which){
       head:['Date','Type','Particulars','Details','How paid','Purchase','Paid','Balance'],
       rows:L.map(r=>[fd(r.date),r.type,r.part,r.ref,r.how,r.pur?rs(r.pur):'',r.paid?sgn(r.paid):'',(r.bal>=0?'+ ':'− ')+rs(Math.abs(r.bal))]),
       foot:[['','','','','Total',rs(D.A.purchase),rs(D.A.paid),(D.bal<=0?'+ ':'− ')+rs(Math.abs(D.bal))]]};
+  }
+  if(which==='margin'){
+    const L=mrRows(), S=mrSum(L), sg=v=>(v<0?'−':'')+rs(Math.abs(v)), vh=n=>n+(n===1?' vehicle':' vehicles');
+    return {title:'Margin Report',sub:[mrM||'All models',mrFrom||mrTo?`${mrFrom?fd(mrFrom):'Start'} to ${mrTo?fd(mrTo):fd(today())}`:'All dates',mrF?({bad:'Loss / no margin / low',loss:'Loss only',zero:'No margin only',low:'Low margin only',ok:'Good margin only',na:'Data missing'})[mrF]:''].filter(Boolean).join(' · '),
+      preTitle:'Summary',pre:{head:['Particulars','Value'],num:[1],rows:[['Vehicles sold',S.n+(S.na?` (${S.k} with full data)`:'')],['Bought for (total purchase rate)',rs(S.cost)],['Sold for (total on-road price)',rs(S.sale)],['Less: RTO / insurance / HSRP',rs(S.chg)],['Less: discount',rs(S.disc)],['Total margin',sg(S.m)],['Average margin per vehicle',S.k?sg(Math.round(S.m/S.k)):'—'],
+        ['Sold in loss',vh(S.loss)+(S.loss?' · '+sg(S.lossAmt):'')],['Sold with no margin',vh(S.zero)],['Low margin (below '+rs(lowM())+')',vh(S.low)],['Good margin',vh(S.ok)],['Data missing (rate / price not entered)',vh(S.na)]]},
+      mainTitle:'Vehicle-wise margin',head:['Sale date','Sale challan','Customer','Vehicle','Chassis','Bought on','Days','Bought at','Sold at','RTO / ins.','Discount','Margin','%','Status'],num:[6,7,8,9,10,11,12],
+      rows:L.map(r=>[fd(r.x.date),r.x.schallan||'',r.x.name||'',(r.x.model||'')+' '+(r.x.colour||''),r.x.chassis||'',r.st.date?fd(r.st.date):'',r.days,r.cost!=null?rs(r.cost):'not entered',num(r.x.price)?rs(r.x.price):'not entered',r.chg!=null?rs(r.chg):'not entered',num(r.x.discount)?rs(r.x.discount):'',r.m==null?'':sg(r.m),r.pct==null?'':r.pct.toFixed(1)+'%',MR_ST[r.k][0]]),
+      foot:[['','','','','','','Total',rs(S.cost),rs(S.sale),rs(S.chg),rs(S.disc),sg(S.m),S.cost?(S.m*100/S.cost).toFixed(1)+'%':'','']]};
   }
   if(which==='rates'){
     const L=prRows(), M=prPeriods(L), dl=DB.settings.dealerName||'Dealer';
@@ -3495,8 +3555,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=56;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-03T20:07';
+const APP_NO=57;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-03T20:40';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
