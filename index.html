@@ -27,6 +27,7 @@ header .grow{flex:1}
 .hact{display:flex;gap:6px;flex-wrap:nowrap;margin-left:auto}
 .hact .hb{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:9px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .hact .hb:hover{background:#fff;color:var(--red)}
+@media(max-width:700px){header{padding:10px 12px;gap:8px}#hVer .vmeta{display:none}.hwho{font-size:11.5px;padding:3px 10px;margin-right:0}.hwho .em{display:none}}
 @media(max-width:700px){.hact{width:100%}.hact .hb{flex:1;padding:8px 4px;font-size:12.5px}}
 nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:7px max(10px,calc((100% - 1400px)/2));position:sticky;top:0;z-index:5;box-shadow:0 2px 8px rgba(0,0,0,.04)}
 nav button{border:1px solid transparent;background:none;padding:6px 11px;font:inherit;font-size:13.5px;font-weight:600;color:#4a4f57;border-radius:9px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;line-height:1.2;transition:background .15s,color .15s}
@@ -61,6 +62,9 @@ table.att th,table.att td{text-align:center;padding:5px 3px;min-width:26px;font-
 .attav{width:46px;height:46px;border-radius:50%;background:#9ca3af;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;flex:none}
 .attbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}.attbtns button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 2px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;line-height:1.5}
 .prNow td{background:#fff7e6!important}
+.ratehint{margin-top:4px;min-height:0}.rbadge{display:inline-block;border-radius:8px;padding:3px 9px;font-size:12.5px;font-weight:700;line-height:1.3}
+.rup{background:#fde8e8;color:#b30000;border:1px solid #f5b5b5}.rdown{background:#e5f6ea;color:#127a2e;border:1px solid #a9dfb9}.rsame{background:#eef1f5;color:#444;border:1px solid #d5dbe3}.rnew{background:#e8f0fe;color:#1d4ed8;border:1px solid #bcd0fb}.rhint{background:#fff7e0;color:#8a5a00;border:1px solid #f0d69a;font-weight:600}
+.ratelast{margin-top:10px;padding:9px 12px;border-radius:10px;background:#f7f9fc;border:1px solid var(--line);font-size:13.5px}
 .dhero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,#b30000,#e02424 60%,#f05252);color:#fff;border-radius:14px;padding:20px 22px;margin-bottom:14px;box-shadow:0 6px 18px rgba(180,0,0,.18)}
 .dchip{display:inline-block;background:rgba(255,255,255,.2);border-radius:999px;padding:2px 10px;font-size:12px;margin-left:6px}
 .dbtn{background:#fff!important;color:#b30000!important;border:0!important;font-weight:700}
@@ -241,7 +245,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{const n=parseFloat(String(v??'').replace(/,/g,''));return isNaN(n)?0:n};
-const rs=n=>'₹'+Math.round(num(n)).toLocaleString('en-IN');
+const rs=n=>{const v=Math.round(num(n)); return (v<0?'−₹':'₹')+Math.abs(v).toLocaleString('en-IN')};
 const fd=d=>d?d.split('-').reverse().join('-'):'';
 const up=s=>String(s||'').trim().toUpperCase();
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200)}
@@ -273,6 +277,7 @@ function render(){
   appDirty=false; $('#syncbar').classList.add('hide'); setSync();
   $('#hName').textContent=DB.settings.name;
   $('#hAddr').textContent=DB.settings.address+'  ·  '+DB.settings.phones;
+  setTimeout(()=>{const o=document.querySelector('#nav button.on'); if(o&&innerWidth<=700) o.scrollIntoView({inline:'center',block:'nearest'})},0);
   $('#nav').innerHTML=TABS.map(([k,v])=>`${TAB_GAP.has(k)?'<i class="nsep"></i>':''}<button class="${k===tab?'on':''}" onclick="go('${k}')"><span class="nic">${TAB_IC[k]||''}</span>${v}</button>`).join('');
   ({dash:vDash,stock:vStock,sales:vSales,fin:vFin,money:vMoney,att:vAtt,day:vDay,acc:vAcc,dues:vDues,old:vOld,cash:vCash,ledger:vLedger,enq:vEnq,tally:vTally,set:vSet})[tab]();
 }
@@ -837,14 +842,14 @@ function vStock(){
   <form id="fStock" class="grid" onsubmit="addStock(event)">
     <label>Date<input type="date" name="date" value="${today()}" required></label>
     <label>Purchase Challan No <span style="font-weight:400">(optional — can fill later)</span><input name="challan"></label>
-    <label>Model<input name="model" list="dlModels" required></label>
+    <label>Model<input name="model" list="dlModels" required oninput="rateHint(this.form)" onchange="rateHint(this.form)"></label>
     <label>Colour<input name="colour" list="dlCols"></label>
     <label>Engine No<input name="engine" class="mono" required></label>
     <label>Chassis No<input name="chassis" class="mono" required></label>
     <label>Key No<input name="key" class="mono"></label>
-    <label>Purchase price (optional)<input name="cost" inputmode="decimal"></label>
+    <label>Purchase price (optional)<input name="cost" inputmode="decimal" oninput="rateHint(this.form)"><div class="ratehint"></div></label>
     <div class="row" style="align-self:end"><button class="btn">Save vehicle</button><span class="note">Challan No, Model & Colour stay filled for the next vehicle.</span></div>
-  </form>${dl('dlModels',S.models)}${dl('dlCols',S.colours)}</div>
+  </form>${LAST_RATE?`<div class="ratelast">${LAST_RATE}</div>`:''}${dl('dlModels',S.models)}${dl('dlCols',S.colours)}</div>
   <div class="card"><div class="row" style="margin-bottom:12px">
     <h2 class="grow" style="margin:0">Stock register</h2><button class="btn plain sm" onclick="purchaseRates()">🧾 Purchase rates</button>
     <select id="sf" style="width:auto" onchange="stockF=this.value;stockList()"><option value="in">In stock</option><option value="sold">Sold</option><option value="returned">Returned</option><option value="all">All</option></select>
@@ -862,8 +867,8 @@ function stockList(){
   const ids=new Set(DB.stock.map(s=>s.id)); [...stSel].forEach(id=>{if(!ids.has(id))stSel.delete(id)});
   const allOn=rows.length&&rows.every(s=>stSel.has(s.id));
   $('#stockList').innerHTML=(stSel.size?`<div class="warn" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${stSel.size} vehicles selected</b><button class="btn sm" onclick="stDelete()">🗑 Delete selected</button><button class="btn plain sm" onclick="stSel.clear();stockList()">Clear selection</button></div>`:'')+
-  (rows.length?`<div class="tablewrap"><table><tr><th><input type="checkbox" style="width:auto" title="Select all" ${allOn?'checked':''} onchange="stockRows().forEach(s=>this.checked?stSel.add(s.id):stSel.delete(s.id));stockList()"></th><th>#</th><th>Date</th><th>Purchase Challan</th><th>Sale Challan</th><th>Model</th><th>Colour</th><th>Engine No</th><th>Chassis No</th><th>Key</th><th>Status</th><th></th></tr>
-  ${rows.map((s,i)=>`<tr${stSel.has(s.id)?' style="background:#fff4e0"':''}><td><input type="checkbox" style="width:auto" ${stSel.has(s.id)?'checked':''} onchange="this.checked?stSel.add('${s.id}'):stSel.delete('${s.id}');stockList()"></td><td>${rows.length-i}</td><td>${fd(s.date)}</td><td>${s.challan?esc(s.challan):`<a href="#" onclick="editStock('${s.id}');return false" style="color:var(--amber)">+ Fill</a>`}</td><td>${(sl=>sl?(sl.schallan?esc(sl.schallan):`<a href="#" onclick="setSChallan('${sl.id}');return false" style="color:var(--amber)">+ Fill</a>`):'<span class="muted">—</span>')(s.saleId&&DB.sales.find(z=>z.id===s.saleId))}</td><td>${esc(s.model)}</td><td>${esc(s.colour)}</td><td class="mono">${esc(s.engine)}</td><td class="mono">${esc(s.chassis)}</td><td class="mono">${esc(s.key)}</td>
+  (rows.length?`<div class="tablewrap"><table><tr><th><input type="checkbox" style="width:auto" title="Select all" ${allOn?'checked':''} onchange="stockRows().forEach(s=>this.checked?stSel.add(s.id):stSel.delete(s.id));stockList()"></th><th>#</th><th>Date</th><th>Purchase Challan</th><th>Sale Challan</th><th>Model</th><th>Colour</th><th>Engine No</th><th>Chassis No</th><th>Key</th><th class="num">Purchase rate</th><th>Status</th><th></th></tr>
+  ${rows.map((s,i)=>`<tr${stSel.has(s.id)?' style="background:#fff4e0"':''}><td><input type="checkbox" style="width:auto" ${stSel.has(s.id)?'checked':''} onchange="this.checked?stSel.add('${s.id}'):stSel.delete('${s.id}');stockList()"></td><td>${rows.length-i}</td><td>${fd(s.date)}</td><td>${s.challan?esc(s.challan):`<a href="#" onclick="editStock('${s.id}');return false" style="color:var(--amber)">+ Fill</a>`}</td><td>${(sl=>sl?(sl.schallan?esc(sl.schallan):`<a href="#" onclick="setSChallan('${sl.id}');return false" style="color:var(--amber)">+ Fill</a>`):'<span class="muted">—</span>')(s.saleId&&DB.sales.find(z=>z.id===s.saleId))}</td><td>${esc(s.model)}</td><td>${esc(s.colour)}</td><td class="mono">${esc(s.engine)}</td><td class="mono">${esc(s.chassis)}</td><td class="mono">${esc(s.key)}</td><td class="num" style="white-space:nowrap">${stockRateCell(s)}</td>
   <td>${s.status==='sold'?'<span class="pill sold">Sold</span>':s.status==='returned'?`<span class="pill lost">Returned</span>${s.returnDate?`<div class="sub2">${fd(s.returnDate)}${s.returnReason?' · '+esc(s.returnReason):''}</div>`:''}`:'<span class="pill in">In stock</span>'}</td>
   <td>${s.status==='returned'?`<button class="btn plain sm" onclick="viewReturn('${s.id}')">Details</button>`:s.status!=='sold'?`<button class="btn sm" onclick="newSale('${s.id}')">Sell</button> <button class="btn plain sm" onclick="editStock('${s.id}')">Edit</button> <button class="btn plain sm" style="color:var(--red)" onclick="returnStock('${s.id}')">Return</button>`:s.saleId?`<button class="btn plain sm" onclick="viewSale('${s.saleId}')">View sale</button>`:''}</td></tr>`).join('')}</table></div>`
   :'<div class="empty">No vehicles found.</div>');
@@ -914,17 +919,39 @@ function stDelete(){
   if(!confirm(`${del.length} vehicles will be permanently deleted from stock (all devices).${sold.length?`\n${sold.length} sold vehicles will not be deleted.`:''}\n\nDelete them?`)) return;
   const ids=new Set(del.map(s=>s.id)); DB.stock=DB.stock.filter(s=>!ids.has(s.id)); stSel.clear(); save(); render(); toast(`${ids.size} vehicles deleted`);
 }
+// ===== Rate check: compare a vehicle's purchase rate with the previous purchase of the same model =====
+const mkey=m=>txt(m).toLowerCase().replace(/\s+/g,' ');
+function prevRate(model,date,exId,beforeCreated){ const k=mkey(model); if(!k) return null;
+  const L=DB.stock.filter(v=>v.id!==exId&&v.status!=='returned'&&mkey(v.model)===k&&num(v.cost)>0&&(!date||!v.date||v.date<=date)&&(beforeCreated==null||(v.date||'')<(date||'')||num(v.created)<beforeCreated))
+    .sort((a,b)=>(a.date||'').localeCompare(b.date||'')||num(a.created)-num(b.created));
+  return L.length?L[L.length-1]:null }
+function rateCmp(model,cost,date,exId,beforeCreated){ const pv=prevRate(model,date,exId,beforeCreated), c=num(cost);
+  if(!pv) return {t:'first',txt:c?'First purchase of this model – no earlier rate':'',html:c?'<span class="rbadge rnew">● First purchase</span>':''};
+  const p=num(pv.cost), when=fd(pv.date);
+  if(!c) return {t:'hint',pv,txt:`Last rate ${rs(p)} (${when})`,html:`<span class="rbadge rhint">Last rate ${rs(p)} · ${when}</span>`};
+  const d=c-p, pc=(Math.abs(d)*100/p).toFixed(2);
+  if(!d) return {t:'same',pv,d,txt:`Same rate as last time (${rs(p)} on ${when})`,html:`<span class="rbadge rsame">= Same as last · ${rs(p)}</span>`};
+  return d>0?{t:'up',pv,d,txt:`▲ ${rs(d)} MORE than last time (${rs(p)} on ${when}) +${pc}%`,html:`<span class="rbadge rup">▲ ${rs(d)} more than last · was ${rs(p)} (${when})</span>`}
+            :{t:'down',pv,d,txt:`▼ ${rs(-d)} LESS than last time (${rs(p)} on ${when}) −${pc}%`,html:`<span class="rbadge rdown">▼ ${rs(-d)} less than last · was ${rs(p)} (${when})</span>`} }
+function rateHint(f,exId){ const el=f&&f.querySelector('.ratehint'); if(!el) return; const r=rateCmp(f.model.value,f.cost.value,f.date.value,exId);
+  el.innerHTML=r.html||(txt(f.model.value)?'<span class="sub2">No earlier rate for this model</span>':'') }
+function stockRateCell(s){ if(!num(s.cost)) return s.status==='returned'?'—':`<a href="#" onclick="editStock('${s.id}');return false" style="color:var(--amber)">+ Rate</a>`;
+  const r=rateCmp(s.model,s.cost,s.date,s.id,num(s.created)); const b=r.t==='up'?`<div class="sub2" style="color:var(--red)">▲ ${rs(r.d)}</div>`:r.t==='down'?`<div class="sub2" style="color:var(--green)">▼ ${rs(-r.d)}</div>`:r.t==='same'?'<div class="sub2">= same</div>':'<div class="sub2" style="color:var(--blue,#1d4ed8)">first</div>';
+  return `<b>${rs(s.cost)}</b>${b}` }
+let LAST_RATE='';
 function addStock(e){
   e.preventDefault(); const f=e.target, d=formData(f);
   d.chassis=up(d.chassis); d.engine=up(d.engine); d.key=up(d.key); if(d.cost) d.cost=String(num(d.cost));
   const dup=DB.stock.find(s=>s.chassis===d.chassis||s.engine===d.engine);
   if(dup && !confirm(`A vehicle with this ${dup.chassis===d.chassis?'chassis':'engine'} number already exists (${dup.model}). Save anyway?`)) return;
+  const rc=rateCmp(d.model,d.cost,d.date);
   DB.stock.push({id:uid(),created:Date.now(),status:'in',...d});
   if(d.model && !DB.settings.models.includes(d.model)) DB.settings.models.push(d.model);
   if(d.colour && !DB.settings.colours.includes(d.colour)) DB.settings.colours.push(d.colour);
-  save(); toast('Vehicle added to stock');
+  LAST_RATE=`<b>✓ Saved:</b> ${esc(d.model)} ${d.cost?'at <b>'+rs(d.cost)+'</b>':'<span style="color:var(--amber)">(no rate entered)</span>'} &nbsp; ${rc.html||''}`;
+  save(); toast('Vehicle added to stock'+(rc.txt&&d.cost?' · '+rc.txt:''));
   const keep={challan:d.challan,model:d.model,colour:d.colour,date:d.date};
-  vStock(); const nf=$('#fStock'); for(const k in keep) nf[k].value=keep[k]; nf.engine.focus();
+  vStock(); const nf=$('#fStock'); for(const k in keep) nf[k].value=keep[k]; if(d.cost) nf.cost.value=d.cost; rateHint(nf); nf.engine.focus();
 }
 function dupPlan(){
   const key=s=>up(s.chassis)||(up(s.engine)?'E:'+up(s.engine):''), groups={};
@@ -967,9 +994,10 @@ function editStock(id){
     <label>Date<input type="date" name="date" value="${esc(s.date)}"></label><label>Purchase Challan No<input name="challan" value="${esc(s.challan)}"></label>
     <label>Model<input name="model" list="dlModels" value="${esc(s.model)}"></label><label>Colour<input name="colour" list="dlCols" value="${esc(s.colour)}"></label>
     <label>Engine No<input name="engine" class="mono" value="${esc(s.engine)}"></label><label>Chassis No<input name="chassis" class="mono" value="${esc(s.chassis)}"></label>
-    <label>Key No<input name="key" class="mono" value="${esc(s.key)}"></label><label>Purchase price<input name="cost" inputmode="decimal" value="${esc(s.cost)}"></label></form>`,
+    <label>Key No<input name="key" class="mono" value="${esc(s.key)}"></label><label>Purchase price<input name="cost" inputmode="decimal" value="${esc(s.cost)}" oninput="rateHint(this.form,'${id}')"><div class="ratehint"></div></label></form>`,
   `<button class="btn plain" style="margin-right:auto;color:var(--red)" onclick="if(confirm('Delete this vehicle from stock?')){DB.stock=DB.stock.filter(x=>x.id!=='${id}');save();dlg.close();render()}">Delete</button>
    <button class="btn" onclick="saveStockEdit('${id}')">Save</button>`);
+  rateHint($('#fe'),id);
 }
 function saveStockEdit(id){
   const d=formData($('#fe')); if(d.cost)d.cost=String(num(d.cost)); d.chassis=up(d.chassis); d.engine=up(d.engine); d.key=up(d.key);
@@ -2715,27 +2743,42 @@ function pdfData(which){
   }
 
 }
+const noEmo=v=>String(v??'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]\uFE0F?\s?/gu,'').replace(/\uFE0F/g,'');
 function pdfTable(head,rows,foot,numCols=[]){
-  const td=(v,i,tag='td')=>`<${tag} style="border:1px solid #bbb;padding:4px 5px;${numCols.includes(i)?'text-align:right;':''}">${esc(v)}</${tag}>`;
-  return `<table style="border-collapse:collapse;width:100%;font-size:10px;margin-top:8px"><thead><tr style="background:#f1f1f1">${head.map((h,i)=>td(h,i,'th')).join('')}</tr></thead>
-  <tbody>${rows.map(r=>`<tr style="page-break-inside:avoid">${r.map((v,i)=>td(v,i)).join('')}</tr>`).join('')}
-  ${(foot||[]).map(r=>`<tr style="font-weight:700;background:#fafafa">${r.length===1?`<td colspan="${head.length}" style="border:1px solid #bbb;padding:4px 5px">${esc(r[0])}</td>`:r.map((v,i)=>td(v,i)).join('')}</tr>`).join('')}</tbody></table>`;
+  const wide=head.length>11, B=`border:1px solid #dcdcdc;padding:${wide?'3px 4px':'5px 7px'};vertical-align:top;white-space:normal;`, al=i=>numCols.includes(i)?'text-align:right;white-space:nowrap;':'';
+  const neg=v=>/^[−-]\s?₹|^−/.test(String(v))?'color:#b30000;':''
+  const dt=v=>/^\d{2}-\d{2}-\d{4}/.test(String(v))&&String(v).length<16?'white-space:nowrap;':'';
+  return `<table style="border-collapse:collapse;width:100%;font-size:${wide?(head.length>14?'7.6px':'8.6px'):'10px'};line-height:1.35">
+  <thead style="display:table-header-group"><tr>${head.map((h,i)=>`<th style="${B}${al(i)}background:#7a0000;color:#fff;font-weight:700;font-size:${wide?'7.6px':'9.5px'};text-transform:uppercase;letter-spacing:.3px;border-color:#7a0000">${esc(h)}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map((r,ri)=>`<tr style="page-break-inside:avoid;background:${ri%2?'#f8f8f8':'#fff'}">${r.map((v,i)=>`<td style="${B}${al(i)}${neg(v)}${dt(v)}">${esc(noEmo(v))}</td>`).join('')}</tr>`).join('')}
+  ${(foot||[]).map(r=>`<tr style="font-weight:700;background:#f1eaea;page-break-inside:avoid">${r.length===1?`<td colspan="${head.length}" style="${B}border-top:2px solid #7a0000">${esc(r[0])}</td>`:[...r,...Array(Math.max(0,head.length-r.length)).fill('')].map((v,i)=>`<td style="${B}${al(i)}border-top:2px solid #7a0000">${esc(noEmo(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
+async function pdfMake(el,title){
+  const pdf=await html2pdf().set({margin:[8,8,12,8],image:{type:'jpeg',quality:0.95},html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},
+    jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:'tr'}}).from(el).toPdf().get('pdf');
+  try{ const n=pdf.internal.getNumberOfPages(), W=pdf.internal.pageSize.getWidth(), Hh=pdf.internal.pageSize.getHeight(), t=String((DB.settings.name||'')+'  |  '+title).replace(/[^\x20-\x7E]/g,'').replace(/\s+/g,' ');
+    for(let i=1;i<=n;i++){ pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(140); pdf.setDrawColor(225); pdf.line(8,Hh-9,W-8,Hh-9); pdf.text(t,8,Hh-5); pdf.text('Page '+i+' of '+n,W-8,Hh-5,{align:'right'}) } }catch(e){}
+  return pdf.output('blob') }
+function pdfSec(t){return `<div style="font-size:12px;font-weight:700;color:#7a0000;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid #e6d6d6">${esc(t)}</div>`}
+function pdfHead(D){ const S=DB.settings, now=new Date().toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  return `<table style="width:100%;border-collapse:collapse;margin-bottom:4px;font-size:inherit"><tr>
+    <td style="border:0;padding:0 4px;width:52px;vertical-align:middle"><div style="width:44px;height:44px;border-radius:9px;background:#b30000;color:#fff;font-weight:800;font-size:18px;text-align:center;line-height:44px;letter-spacing:.5px">${esc((S.name||'DH').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase())}</div></td>
+    <td style="border:0;padding:0 4px;vertical-align:middle"><div style="font-size:20px;font-weight:800;color:#b30000;letter-spacing:.3px">${esc(S.name)}</div>
+      <div style="font-size:9.5px;color:#444">${esc(S.address)}</div><div style="font-size:9.5px;color:#444">📞 ${esc(S.phones)}${S.gstin?' · GSTIN '+esc(S.gstin):''}</div></td>
+    <td style="border:0;padding:0 4px;text-align:right;vertical-align:middle"><div style="font-size:16px;font-weight:800;color:#111;text-transform:uppercase;letter-spacing:.6px">${esc(D.title)}</div>
+      <div style="font-size:10px;color:#333;margin-top:2px">${esc(D.sub||'')}</div><div style="font-size:9px;color:#777;margin-top:2px">Generated on ${esc(now)}</div></td></tr></table>
+    <div style="height:3px;background:linear-gradient(90deg,#b30000,#7a0000);margin-bottom:8px"></div>` }
 async function pdfExport(which){
   const D=pdfData(which); if(!D.html&&!D.rows.length&&!D.pre){alert('Nothing in this list.');return}
-  const S=DB.settings, now=new Date().toLocaleString('en-IN');
   const el=document.createElement('div');
   el.style.cssText='font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;color:#111;width:1040px;background:#fff;padding:0;margin:0;box-sizing:border-box';
-  el.innerHTML=`<div style="border-bottom:2px solid #c00;padding-bottom:6px;display:flex;justify-content:space-between;gap:10px">
-    <div><div style="font-size:18px;font-weight:700;color:#c00">${esc(S.name)}</div><div style="font-size:10px">${esc(S.address)} · ${esc(S.phones)}${S.gstin?' · GSTIN '+esc(S.gstin):''}</div></div>
-    <div style="text-align:right"><div style="font-size:15px;font-weight:700">${esc(D.title)}</div><div style="font-size:10px">${esc(D.sub)}</div><div style="font-size:9px;color:#666">Printed ${esc(now)}</div></div></div>
-    ${D.html?D.html:`${D.pre?pdfTable(D.pre.head,D.pre.rows,null,D.pre.num)+'<div style="height:8px"></div>':''}
-    ${D.rows.length?pdfTable(D.head,D.rows,D.foot,D.num||[]):'<p style="font-size:11px">No entries.</p>'}`}`;
+  el.innerHTML=pdfHead(D)+(D.html?D.html:`${D.pre?(D.pre.head.length>2||!/summary/i.test(D.pre.head[0])?pdfSec(D.preTitle||'Summary'):'<div style="height:6px"></div>')+pdfTable(D.pre.head,D.pre.rows,null,D.pre.num):''}
+    ${D.pre&&D.rows.length?pdfSec(D.mainTitle||'Details'):''}${D.rows.length?pdfTable(D.head,D.rows,D.foot,D.num||[]):'<p style="font-size:11px;color:#666">No entries for the selected filters.</p>'}`)
+    +`<div style="margin-top:14px;font-size:8.5px;color:#888;border-top:1px solid #eee;padding-top:4px">This is a computer-generated report from ${esc(DB.settings.name)} Showroom Manager.</div>`;
   toast('⏳ Creating PDF…');
   try{await loadPDF()}catch(e){alert('Internet is needed to create a PDF. Check your connection and try again.');return}
   try{
-    const blob=await html2pdf().set({margin:[8,8,10,8],image:{type:'jpeg',quality:0.95},html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},
-      jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:'tr'}}).from(el).outputPdf('blob');
+    const blob=await pdfMake(el,D.title);
     const name=`${which}-${today()}.pdf`;
     if(IOS&&navigator.canShare){try{const f=new File([blob],name,{type:'application/pdf'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name==='AbortError')return}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
@@ -3333,7 +3376,7 @@ function reviewChallan(d){
     return `<tr><td><input type="checkbox" ${dup||twice?'':'checked'} style="width:auto"></td>
     <td>${inp('challan',cn,90,'placeholder="Challan no."'+(cn?'':' style="min-width:90px;border-color:var(--amber)"'))}</td><td><input type="date" name="date" value="${esc(cd)}"></td>
     <td>${inp('model',v.model,150,'list="dlModels"')}</td><td>${inp('colour',v.colour,100,'list="dlCols"')}</td>
-    <td>${inp('engine',en,140,'class="mono"')}</td><td>${inp('chassis',ch,180,'class="mono"')}</td><td>${inp('key',up(v.key),70,'class="mono"')}</td><td>${inp('cost',num(v.price)||'',90,'inputmode="decimal"')}</td>
+    <td>${inp('engine',en,140,'class="mono"')}</td><td>${inp('chassis',ch,180,'class="mono"')}</td><td>${inp('key',up(v.key),70,'class="mono"')}</td><td>${inp('cost',num(v.price)||'',90,'inputmode="decimal" oninput="chRate(this)"')}<div class="ratehint">${rateCmp(v.model,num(v.price),cd||topD||today()).html||''}</div></td>
     <td>${dup?'<span class="pill due">Already in stock</span>':twice?'<span class="pill due">Twice in photos</span>':''}</td></tr>`}).join('');
   openDlg(`${d.vehicles.length} vehicles found in challan — check and Save`,`
   ${nDup||nTwice?`<p class="warn" style="margin-top:0">${nDup?`<b>${nDup}</b> already in stock. `:''}${nTwice?`<b>${nTwice}</b> appear twice in the photos. `:''}These are unticked and will not be added again.</p>`:''}
@@ -3347,6 +3390,7 @@ function reviewChallan(d){
   `<button class="btn plain" onclick="dlg.close()">Cancel</button><button class="btn" onclick="saveChallan()">Save to stock</button>`);
   dlg.style.maxWidth='1100px'; dlg.addEventListener('close',()=>dlg.style.maxWidth='',{once:true});
 }
+function chRate(inp){ const tr=inp.closest('tr'), g=n=>tr.querySelector(`[name=${n}]`).value; tr.querySelector('.ratehint').innerHTML=rateCmp(g('model'),g('cost'),g('date')||$('#chD').value).html||'' }
 function saveChallan(){
   const defD=$('#chD').value||today(), defN=txt($('#chN').value), out=[], bad=[], skipped=[];
   const sc=new Set(DB.stock.map(s=>s.chassis).filter(Boolean)), se=new Set(DB.stock.map(s=>s.engine).filter(Boolean));
@@ -3364,6 +3408,8 @@ function saveChallan(){
   out.forEach((s,i)=>{DB.stock.push({id:uid(),created:t0+i,status:'in',...s});
     if(s.model&&!DB.settings.models.includes(s.model))DB.settings.models.push(s.model);
     if(s.colour&&!DB.settings.colours.includes(s.colour))DB.settings.colours.push(s.colour)});
+  const ups=out.map(x=>[x,rateCmp(x.model,x.cost,x.date,null,t0)]).filter(([x,r])=>r.t==='up'||r.t==='down');
+  LAST_RATE=`<b>✓ ${out.length} vehicles saved from challan.</b> `+(ups.length?'Rate changed: '+[...new Map(ups.map(([x,r])=>[mkey(x.model),`${esc(x.model)} ${r.html}`])).values()].join(' '):'No rate change compared with last purchase.');
   save(); dlg.close(); toast(`${out.length} vehicles added to stock`+(skipped.length?` · ${skipped.length} already existed, skipped`:'')); go('stock');
 }
 
@@ -3386,8 +3432,7 @@ function makeReport(){
   const grp=(L,kf)=>{const G={}; L.forEach(x=>{const k=kf(x)||'—'; (G[k]=G[k]||[]).push(x)}); return Object.entries(G).sort((a,b)=>b[1].length-a[1].length)};
   const age=d=>d?Math.max(0,Math.round((new Date(today())-new Date(d))/864e5)):'';
   const inStock=DB.stock.filter(isIn), fin=sales.filter(x=>num(x.finance)>0), M=o.money;
-  let h=`<div class="rp"><div class="rc"><div class="hd"><div><h3>${esc(S.name)}</h3><div>${esc(S.address)}</div><div>Ph: ${esc(S.phones)}${S.gstin?' · GSTIN '+esc(S.gstin):''}</div></div>
-    <div style="text-align:right"><b>SHOWROOM REPORT</b><br>${fd(o.from)} to ${fd(o.to)}<br>Printed ${fd(today())}</div></div></div>
+  let h=`<div class="rp"><div class="rc">${pdfHead({title:'Showroom Report',sub:'Period: '+fd(o.from)+' to '+fd(o.to)})}</div>
     <div class="kp"><div>Vehicles sold<b>${sales.length}</b></div><div>On finance<b>${fin.length}</b></div><div>Cash sales<b>${sales.length-fin.length}</b></div><div>In stock today<b>${inStock.length}</b></div>
     <div>Old vehicles taken<b>${sales.filter(x=>num(x.exchangeValue)>0||txt(x.exchangeReg)).length}</b></div><div>Enquiries<b>${DB.enquiries.filter(e=>inR(e.date)).length}</b></div>${M?`<div>Sales value<b>${rs(sales.reduce((a,x)=>a+num(x.total),0))}</b></div>`:''}</div>`;
   if(o.sum){ const G=grp(sales,x=>x.model); h+=`<h2>Sales – model-wise</h2>`+(G.length?T(['Model','Sold','On finance','Cash',...(M?['Sales value']:[])],G.map(([k,L])=>[esc(k),L.length,L.filter(x=>num(x.finance)>0).length,L.filter(x=>!num(x.finance)).length,...(M?[rs(L.reduce((a,x)=>a+num(x.total),0))]:[])]).concat([['<b>Total</b>',`<b>${sales.length}</b>`,`<b>${fin.length}</b>`,`<b>${sales.length-fin.length}</b>`,...(M?[`<b>${rs(sales.reduce((a,x)=>a+num(x.total),0))}</b>`]:[])]]),[1,2,3,4]):'<p>No sales in this period.</p>') }
@@ -3409,10 +3454,10 @@ function makeReport(){
   dlg.style.maxWidth='900px'; dlg.addEventListener('close',()=>dlg.style.maxWidth='',{once:true});
 }
 const repStyle=()=>`<style>.rpx{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;color:#111;font-size:11px;background:#fff}
-.rpx h2{font-size:13px;color:#b91c1c;margin:12px 0 5px;border-bottom:1px solid #ccc;padding-bottom:3px}
-.rpx table{width:100%;border-collapse:collapse;margin-bottom:6px;table-layout:auto}.rpx th,.rpx td{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top;white-space:normal}.rpx .nw,.rpx .ch{white-space:nowrap}.rpx .ch{font-size:10px;letter-spacing:-.1px}
-.rpx th{background:#f1f1f1;font-weight:700}.rpx .num{text-align:right}.rpx tr{page-break-inside:avoid}
-.rpx .kp{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.rpx .kp div{border:1px solid #bbb;border-radius:6px;padding:5px 8px;min-width:100px}.rpx .kp b{display:block;font-size:15px}
+.rpx h2{font-size:12.5px;color:#7a0000;margin:14px 0 6px;border-bottom:1px solid #e6d6d6;padding-bottom:3px}
+.rpx table{width:100%;border-collapse:collapse;margin-bottom:8px;table-layout:auto;font-size:10.5px}.rpx th,.rpx td{border:1px solid #dcdcdc;padding:4px 6px;text-align:left;vertical-align:top;white-space:normal}.rpx tr:nth-child(even) td{background:#f8f8f8}.rpx .nw,.rpx .ch{white-space:nowrap}.rpx .ch{font-size:10px;letter-spacing:-.1px}
+.rpx th{background:#7a0000;color:#fff;font-weight:700;font-size:9.5px;text-transform:uppercase;letter-spacing:.3px;border-color:#7a0000}.rpx .num{text-align:right}.rpx tr{page-break-inside:avoid}
+.rpx .kp{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.rpx .kp div{border:1px solid #e0d0d0;border-left:4px solid #b30000;border-radius:6px;padding:6px 10px;min-width:110px;font-size:9.5px;color:#555;text-transform:uppercase;letter-spacing:.3px;background:#fdf9f9}.rpx .kp b{display:block;font-size:17px;color:#111;text-transform:none;letter-spacing:0;margin-top:2px}
 .rpx .rc h3{margin:0;color:#c00;font-size:20px}.rpx .rc .hd{border-bottom:2px solid #c00;padding-bottom:6px;margin-bottom:8px;display:flex;justify-content:space-between;gap:10px}
 .rpx .rc .sign{display:flex;justify-content:space-between;margin-top:50px}</style>`;
 function repPrint(){ const r=window.__rep; if(!r) return; $('#print').innerHTML=r.h; dlg.close(); window.print() }
@@ -3422,8 +3467,7 @@ async function reportPDF(){
   toast('⏳ Creating PDF…');
   try{await loadPDF()}catch(e){alert('Internet is needed to create the PDF. Check the connection and try again — or use 🖨 Print.');return}
   try{
-    const blob=await html2pdf().set({margin:[8,8,10,8],image:{type:'jpeg',quality:0.95},html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},
-      jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:'tr'}}).from(el).outputPdf('blob');
+    const blob=await pdfMake(el,(r.title||'Report'));
     if(IOS&&navigator.canShare){try{const f=new File([blob],r.name,{type:'application/pdf'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});toast('✓ Report ready – '+r.name);return}}catch(e){if(e&&e.name==='AbortError'){toast('Not saved (cancelled)');return}}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=r.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
     openDlg('✓ Report saved',`<p style="margin-top:0;font-size:16px">The PDF has been saved:</p><p><b>${esc(r.name)}</b></p>
@@ -3451,13 +3495,13 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=54;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-03T19:44';
+const APP_NO=56;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-03T20:07';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
   const made=fmtIST(new Date(APP_BUILD+'+05:30')), up=location.protocol.startsWith('http')&&document.lastModified?new Date(document.lastModified):null;
-  el.innerHTML=`<b style="background:#fff;color:#b30000;border-radius:999px;padding:1px 10px;margin-right:6px;font-size:12.5px">Update No. ${APP_NO}</b>📄 made ${esc(made)}${up&&!isNaN(up)?` · uploaded ${esc(fmtIST(up))}`:' · file on this computer'}${NEWVER?` · <a href="#" onclick="appRefresh();return false" style="color:#fff;background:#0a7a2f;padding:1px 8px;border-radius:999px;text-decoration:none;font-weight:700">🔄 Newer version uploaded ${esc(NEWVER)} – tap to update</a>`:''}`;
+  el.innerHTML=`<b style="background:#fff;color:#b30000;border-radius:999px;padding:1px 10px;margin-right:6px;font-size:12.5px">Update No. ${APP_NO}</b><span class="vmeta">📄 made ${esc(made)}${up&&!isNaN(up)?` · uploaded ${esc(fmtIST(up))}`:' · file on this computer'}</span>${NEWVER?` · <a href="#" onclick="appRefresh();return false" style="color:#fff;background:#0a7a2f;padding:1px 8px;border-radius:999px;text-decoration:none;font-weight:700">🔄 Newer version uploaded ${esc(NEWVER)} – tap to update</a>`:''}`;
 }
 let NEWVER='';
 async function verCheck(){
