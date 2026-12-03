@@ -302,8 +302,18 @@ function dealerCard(){
       ${ln(`🏍️ Vehicles purchased – ${D.n}`,D.A.purchase,D.A.noCost?`⚠ ${D.A.noCost} vehicle${D.A.noCost>1?'s':''} without purchase price – not counted`:'at purchase price',1)}
       <div class="row" style="justify-content:space-between;padding:10px;border-radius:10px;margin-top:10px;background:${adv?'#e0f5f3':'#fdecec'}"><span><b>Balance</b><div class="sub2">paid ${rs(D.A.paid)} − purchases ${rs(D.A.purchase)}</div></span><b style="font-size:20px;color:${adv?'#0f766e':'var(--red)'}">${adv?'+ ':'− '}${rs(Math.abs(D.bal))}</b></div>
       <p class="note" style="margin:8px 0 0">${adv?'Plus = advance: the dealer is holding this much of our money.':'Minus = we still owe the dealer this amount.'} Finance money goes straight to the dealer and is counted here.</p>
-      <button class="btn plain sm" style="margin-top:6px" onclick="accT='dealer';go('acc')">Full dealer ledger →</button></div></div></div>`;
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn sm" onclick="dealerReport('pdf')">📄 Dealer report PDF</button><button class="btn plain sm" onclick="dealerReport('xls')">📊 Excel</button><button class="btn plain sm" onclick="accT='dealer';go('acc')">Full dealer ledger →</button></div></div></div></div>`;
 }
+// dealer ledger: every vehicle bought and every payment, date-wise, with running balance (+ = advance with dealer)
+function dealerLedger(){
+  const sg=x=>x.fin||x.type!=='in'?num(x.amount):-num(x.amount), L=[];
+  DB.stock.filter(s=>s.status!=='returned').forEach(v=>L.push({date:v.date||'',type:'Purchase',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,how:num(v.cost)?'':'⚠ no purchase price'}));
+  dpAll().forEach(x=>{const v=sg(x), sl=x.fin&&DB.sales.find(q=>q.id===x.saleId);
+    L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – sale #${sl?sl.inv:''} ${sl?sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
+      how:x.fin?'Finance company':x.by&&x.by!==TBD?'Paid by '+((holders().find(h=>h.id===x.by)||{}).name||x.by):(x.mode||'Cash'),pur:0,paid:v})});
+  L.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.type==='Purchase'?-1:1)); let bal=0; L.forEach(r=>{bal+=r.paid-r.pur; r.bal=bal}); return L;
+}
+function dealerReport(kind){ kind==='pdf'?pdfExport('dealer'):csv('dealerLedger') }
 let posOpen={};
 function posToggle(k){posOpen[k]=!posOpen[k]; const c=$('#posCard'); if(c) c.outerHTML=posCard()}
 function posCard(){
@@ -2244,6 +2254,7 @@ function csv(which){
     daybook:[['date','type','head','particulars','amount','mode','paidBy','partner','paidTo','paymentType','forMonth','vendor','bill','ref','challans','notInCash'],
       ()=>dayRows().map(r=>({...r,head:headOf(r),type:r.type==='in'?'Receipt':'Payment',paidBy:r.saleId?'':PB(r),partner:r.pid?pName(r.pid):'',paidTo:r.payee?epName(r.payee):'',paymentType:r.ptype||'',forMonth:mLabel(r.forMonth),notInCash:r.by||r.old?'Yes':''}))],
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
+    dealerLedger:[['date','type','part','ref','how','pur','paid','bal'],()=>dealerLedger()],
     enquiries:[['no','date','name','phone','model','exchange','followUp','status','lastSaid','lastCall','notes'],()=>enqRows()],
     dealer:[['date','amount','mode','paidBy','ref','challans','particulars'],()=>oldest(dpRows()).map(r=>({...r,paidBy:PB(r)}))],
     rent:[['date','paidTo','type','forMonth','amount','mode','paidBy','ref','particulars'],()=>oldest(epRows()).map(r=>({...r,paidTo:epName(r.payee),type:r.head===H.rent?'Rent':r.ptype||'Salary',forMonth:mLabel(r.forMonth),paidBy:PB(r)}))],
@@ -2517,6 +2528,17 @@ function pdfData(which){
       head:['#','Date','Purchase Challan','Sale Challan','Model','Colour','Engine No','Chassis No','Key','Status'],
       rows:rows.map((s,i)=>[rows.length-i,fd(s.date),s.challan,sc(s),s.model,s.colour,s.engine,s.chassis,s.key,s.status==='sold'?'Sold':s.status==='returned'?'Returned'+(s.returnDate?' '+fd(s.returnDate):''):'In stock']),
       foot:[['Total vehicles: '+rows.length]]};
+  }
+  if(which==='dealer'){
+    const D=dealerBreak(), Rr=D.R, L=dealerLedger(), adv=D.bal<-0.5, sgn=v=>(v<0?'− ':'')+rs(Math.abs(v));
+    const pre=[['💵 Cash (from showroom)',rs(Rr.cash)],['🏛️ Bank / UPI / cheque',rs(Rr.bank)],...Object.entries(Rr.part).map(([k,v])=>['🤝 Paid by '+k,rs(v)]),['🏦 Finance companies – direct to dealer',rs(D.finT)],
+      ...Object.entries(Rr.fin).sort((a,b)=>b[1]-a[1]).map(([k,v])=>['      '+k,rs(v)]),...(Rr.back>0.5?[['↩ Dealer gave back','− '+rs(Rr.back)]]:[]),['TOTAL PAID TO DEALER',rs(D.A.paid)],[`🏍️ Vehicles purchased (${D.n})${D.A.noCost?` – ${D.A.noCost} without price`:''}`,rs(D.A.purchase)],
+      [adv?'BALANCE – our money lying with dealer':'BALANCE – we have to pay dealer',rs(Math.abs(D.bal))]];
+    return {title:'Dealer account – '+(DB.settings.dealerName||'Dealer'),sub:'As on '+fd(today())+' · '+(adv?'Our money with dealer ':'To pay dealer ')+rs(Math.abs(D.bal)),num:[5,6,7],
+      pre:{head:['Summary','Amount'],num:[1],rows:pre},
+      head:['Date','Type','Particulars','Details','How paid','Purchase','Paid','Balance'],
+      rows:L.map(r=>[fd(r.date),r.type,r.part,r.ref,r.how,r.pur?rs(r.pur):'',r.paid?sgn(r.paid):'',(r.bal>=0?'+ ':'− ')+rs(Math.abs(r.bal))]),
+      foot:[['','','','','Total',rs(D.A.purchase),rs(D.A.paid),(D.bal<=0?'+ ':'− ')+rs(Math.abs(D.bal))]]};
   }
   if(which==='pending'){
     const L=pendingRows(), G={}; L.forEach(r=>{const k=r.kind+'|'+r.group; (G[k]=G[k]||{kind:r.kind,group:r.group,n:0,v:0}); G[k].n++; G[k].v+=r.amount});
@@ -3348,7 +3370,7 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_BUILD='2026-12-03T19:15';
+const APP_BUILD='2026-12-03T19:22';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
