@@ -302,7 +302,7 @@ function dealerCard(){
       ${ln(`🏍️ Vehicles purchased – ${D.n}`,D.A.purchase,D.A.noCost?`⚠ ${D.A.noCost} vehicle${D.A.noCost>1?'s':''} without purchase price – not counted`:'at purchase price',1)}
       <div class="row" style="justify-content:space-between;padding:10px;border-radius:10px;margin-top:10px;background:${adv?'#e0f5f3':'#fdecec'}"><span><b>Balance</b><div class="sub2">paid ${rs(D.A.paid)} − purchases ${rs(D.A.purchase)}</div></span><b style="font-size:20px;color:${adv?'#0f766e':'var(--red)'}">${adv?'+ ':'− '}${rs(Math.abs(D.bal))}</b></div>
       <p class="note" style="margin:8px 0 0">${adv?'Plus = advance: the dealer is holding this much of our money.':'Minus = we still owe the dealer this amount.'} Finance money goes straight to the dealer and is counted here.</p>
-      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn sm" onclick="dealerReport('pdf')">📄 Dealer report PDF</button><button class="btn plain sm" onclick="dealerReport('xls')">📊 Excel</button><button class="btn plain sm" onclick="accT='dealer';go('acc')">Full dealer ledger →</button></div></div></div></div>`;
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn sm" onclick="dealerReport('pdf')">📄 Dealer report PDF</button><button class="btn sm" onclick="purchaseRates()">🧾 Purchase rates</button><button class="btn plain sm" onclick="dealerReport('xls')">📊 Excel</button><button class="btn plain sm" onclick="accT='dealer';go('acc')">Full dealer ledger →</button></div></div></div></div>`;
 }
 // dealer ledger: every vehicle bought and every payment, date-wise, with running balance (+ = advance with dealer)
 function dealerLedger(){
@@ -312,6 +312,33 @@ function dealerLedger(){
     L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – sale #${sl?sl.inv:''} ${sl?sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
       how:x.fin?'Finance company':x.by&&x.by!==TBD?'Paid by '+((holders().find(h=>h.id===x.by)||{}).name||x.by):(x.mode||'Cash'),pur:0,paid:v})});
   L.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.type==='Purchase'?-1:1)); let bal=0; L.forEach(r=>{bal+=r.paid-r.pur; r.bal=bal}); return L;
+}
+// ===== Purchase rates: every vehicle bought from the dealer, date-wise, with its rate; model-wise rate history =====
+let prM='', prFrom='', prTo='';
+function prRows(){ return DB.stock.filter(v=>v.status!=='returned'&&(!prM||txt(v.model)===prM)&&(!prFrom||(v.date||'')>=prFrom)&&(!prTo||(v.date||'')<=prTo))
+  .sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.challan||'').localeCompare(String(b.challan||''),undefined,{numeric:true})) }
+function prModels(L){ const G={}; L.forEach(v=>{const k=txt(v.model)||'—', c=num(v.cost), g=G[k]=G[k]||{n:0,nc:0,sum:0,min:Infinity,max:0,first:null,last:null,rates:[]};
+    g.n++; if(!c){g.nc++;return} g.sum+=c; g.min=Math.min(g.min,c); g.max=Math.max(g.max,c); if(!g.first) g.first=v; g.last=v; if(!g.rates.length||g.rates[g.rates.length-1][1]!==c) g.rates.push([v.date,c]) });
+  return Object.entries(G).sort((a,b)=>b[1].n-a[1].n) }
+function purchaseRates(){
+  const L=prRows(), M=prModels(L), all=[...new Set(DB.stock.map(v=>txt(v.model)).filter(Boolean))].sort();
+  openDlg('🧾 Purchase rates – vehicles bought from dealer',`
+   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+    <label style="margin:0">Model<select style="width:auto" onchange="prM=this.value;purchaseRates()"><option value="">All models</option>${all.map(m=>`<option ${m===prM?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
+    <label style="margin:0">From<input type="date" style="width:auto" value="${prFrom}" onchange="prFrom=this.value;purchaseRates()"></label>
+    <label style="margin:0">To<input type="date" style="width:auto" value="${prTo}" onchange="prTo=this.value;purchaseRates()"></label>
+    ${prM||prFrom||prTo?`<button class="btn plain sm" onclick="prM=prFrom=prTo='';purchaseRates()">✕ Clear</button>`:''}</div>
+   <h3 style="margin:4px 0 6px">Model-wise rates</h3>
+   <div class="tablewrap"><table class="nice"><thead><tr><th>Model</th><th class="num">Vehicles</th><th class="num">Lowest</th><th class="num">Highest</th><th class="num">Average</th><th class="num">Latest rate</th><th>Rate changes (date → rate)</th></tr></thead><tbody>
+   ${M.map(([k,g])=>{const k2=g.n-g.nc; return `<tr><td><b>${esc(k)}</b></td><td class="num">${g.n}${g.nc?`<div class="sub2" style="color:var(--amber)">${g.nc} no rate</div>`:''}</td>
+     <td class="num">${k2?rs(g.min):'—'}</td><td class="num">${k2?rs(g.max):'—'}</td><td class="num">${k2?rs(Math.round(g.sum/k2)):'—'}</td><td class="num"><b>${g.last?rs(g.last.cost):'—'}</b>${g.last?`<div class="sub2">${fd(g.last.date)}</div>`:''}</td>
+     <td style="white-space:normal;font-size:12.5px">${g.rates.map(([d,c],i)=>`${fd(d)} → <b>${rs(c)}</b>${i?((c>g.rates[i-1][1])?' <span style="color:var(--red)">▲'+rs(c-g.rates[i-1][1])+'</span>':' <span style="color:var(--green)">▼'+rs(g.rates[i-1][1]-c)+'</span>'):''}`).join('<br>')||'—'}</td></tr>`}).join('')}</tbody></table></div>
+   <h3 style="margin:14px 0 6px">Date-wise – every vehicle (${L.length})</h3>
+   <div class="tablewrap" style="max-height:46vh"><table class="nice"><thead><tr><th>Date</th><th>Purchase challan</th><th>Model</th><th>Colour</th><th>Chassis</th><th class="num">Rate</th><th>Status</th></tr></thead><tbody>
+   ${L.map(v=>`<tr><td>${fd(v.date)}</td><td>${esc(v.challan||'—')}</td><td>${esc(v.model||'')}</td><td>${esc(v.colour||'')}</td><td class="mono" style="font-size:12px">${esc(v.chassis||'')}</td><td class="num">${num(v.cost)?`<b>${rs(v.cost)}</b>`:'<span style="color:var(--amber)">no rate</span>'}</td><td>${v.status==='sold'?'Sold':'In stock'}</td></tr>`).join('')}</tbody>
+   <tfoot><tr class="tot"><td colspan="5">Total (${L.length} vehicles)</td><td class="num">${rs(L.reduce((a,v)=>a+num(v.cost),0))}</td><td></td></tr></tfoot></table></div>`,
+  `<button class="btn plain" onclick="pdfExport('rates')">📄 PDF</button><button class="btn plain" onclick="csv('rates')">📊 Excel</button><button class="btn" onclick="dlg.close()">Close</button>`);
+  dlg.style.maxWidth='1200px'; dlg.style.width='96vw'; dlg.addEventListener('close',()=>{dlg.style.maxWidth='';dlg.style.width=''},{once:true});
 }
 function dealerReport(kind){ kind==='pdf'?pdfExport('dealer'):csv('dealerLedger') }
 let posOpen={};
@@ -789,7 +816,7 @@ function vStock(){
     <div class="row" style="align-self:end"><button class="btn">Save vehicle</button><span class="note">Challan No, Model & Colour stay filled for the next vehicle.</span></div>
   </form>${dl('dlModels',S.models)}${dl('dlCols',S.colours)}</div>
   <div class="card"><div class="row" style="margin-bottom:12px">
-    <h2 class="grow" style="margin:0">Stock register</h2>
+    <h2 class="grow" style="margin:0">Stock register</h2><button class="btn plain sm" onclick="purchaseRates()">🧾 Purchase rates</button>
     <select id="sf" style="width:auto" onchange="stockF=this.value;stockList()"><option value="in">In stock</option><option value="sold">Sold</option><option value="returned">Returned</option><option value="all">All</option></select>
     <input id="sq" placeholder="Search chassis / engine / model…" style="max-width:260px" value="${esc(stockQ)}" oninput="stockQ=this.value;stockList()">
     <button class="btn plain sm" onclick="csv('stock')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('stock')">📄 PDF</button>
@@ -2255,6 +2282,7 @@ function csv(which){
       ()=>dayRows().map(r=>({...r,head:headOf(r),type:r.type==='in'?'Receipt':'Payment',paidBy:r.saleId?'':PB(r),partner:r.pid?pName(r.pid):'',paidTo:r.payee?epName(r.payee):'',paymentType:r.ptype||'',forMonth:mLabel(r.forMonth),notInCash:r.by||r.old?'Yes':''}))],
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
     dealerLedger:[['date','type','part','ref','how','pur','paid','bal'],()=>dealerLedger()],
+    rates:[['date','challan','model','colour','engine','chassis','cost','status'],()=>prRows()],
     enquiries:[['no','date','name','phone','model','exchange','followUp','status','lastSaid','lastCall','notes'],()=>enqRows()],
     dealer:[['date','amount','mode','paidBy','ref','challans','particulars'],()=>oldest(dpRows()).map(r=>({...r,paidBy:PB(r)}))],
     rent:[['date','paidTo','type','forMonth','amount','mode','paidBy','ref','particulars'],()=>oldest(epRows()).map(r=>({...r,paidTo:epName(r.payee),type:r.head===H.rent?'Rent':r.ptype||'Salary',forMonth:mLabel(r.forMonth),paidBy:PB(r)}))],
@@ -2539,6 +2567,14 @@ function pdfData(which){
       head:['Date','Type','Particulars','Details','How paid','Purchase','Paid','Balance'],
       rows:L.map(r=>[fd(r.date),r.type,r.part,r.ref,r.how,r.pur?rs(r.pur):'',r.paid?sgn(r.paid):'',(r.bal>=0?'+ ':'− ')+rs(Math.abs(r.bal))]),
       foot:[['','','','','Total',rs(D.A.purchase),rs(D.A.paid),(D.bal<=0?'+ ':'− ')+rs(Math.abs(D.bal))]]};
+  }
+  if(which==='rates'){
+    const L=prRows(), M=prModels(L);
+    return {title:'Purchase rates – vehicles bought from '+(DB.settings.dealerName||'dealer'),sub:[prM||'All models',prFrom||prTo?`${prFrom?fd(prFrom):'start'} to ${prTo?fd(prTo):'today'}`:'All dates',L.length+' vehicles'].join(' · '),num:[5],
+      pre:{head:['Model','Vehicles','Lowest','Highest','Average','Latest rate (date)','Rate changes'],num:[1,2,3,4],rows:M.map(([k,g])=>{const k2=g.n-g.nc;return [k,g.n+(g.nc?` (${g.nc} no rate)`:''),k2?rs(g.min):'',k2?rs(g.max):'',k2?rs(Math.round(g.sum/k2)):'',g.last?rs(g.last.cost)+' ('+fd(g.last.date)+')':'',g.rates.map(([d,c])=>fd(d)+': '+rs(c)).join(' → ')]})},
+      head:['Date','Purchase challan','Model','Colour','Chassis','Rate','Status'],
+      rows:L.map(v=>[fd(v.date),v.challan||'',v.model||'',v.colour||'',v.chassis||'',num(v.cost)?rs(v.cost):'no rate',v.status==='sold'?'Sold':'In stock']),
+      foot:[['','','','','Total ('+L.length+')',rs(L.reduce((a,v)=>a+num(v.cost),0)),'']]};
   }
   if(which==='pending'){
     const L=pendingRows(), G={}; L.forEach(r=>{const k=r.kind+'|'+r.group; (G[k]=G[k]||{kind:r.kind,group:r.group,n:0,v:0}); G[k].n++; G[k].v+=r.amount});
@@ -3370,7 +3406,7 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_BUILD='2026-12-03T19:22';
+const APP_BUILD='2026-12-03T19:25';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
