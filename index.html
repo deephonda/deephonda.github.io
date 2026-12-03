@@ -322,7 +322,7 @@ function dealerCard(){
       ${ln(`🏍️ Vehicles purchased – ${D.n}`,D.A.purchase,D.A.noCost?`⚠ ${D.A.noCost} vehicle${D.A.noCost>1?'s':''} without purchase price – not counted`:'at purchase price',1)}
       <div class="row" style="justify-content:space-between;padding:10px;border-radius:10px;margin-top:10px;background:${adv?'#e0f5f3':'#fdecec'}"><span><b>Balance</b><div class="sub2">paid ${rs(D.A.paid)} − purchases ${rs(D.A.purchase)}</div></span><b style="font-size:20px;color:${adv?'#0f766e':'var(--red)'}">${adv?'+ ':'− '}${rs(Math.abs(D.bal))}</b></div>
       <p class="note" style="margin:8px 0 0">${adv?'Plus = advance: the dealer is holding this much of our money.':'Minus = we still owe the dealer this amount.'} Finance money goes straight to the dealer and is counted here.</p>
-      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn sm" onclick="dealerReport('pdf')">📄 Dealer report PDF</button><button class="btn sm" onclick="purchaseRates()">🧾 Purchase rates</button><button class="btn plain sm" onclick="dealerReport('xls')">📊 Excel</button><button class="btn plain sm" onclick="accT='dealer';go('acc')">Full dealer ledger →</button></div></div></div></div>`;
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn sm" onclick="dealerReport('pdf')">📄 Dealer report PDF</button><button class="btn sm" style="background:#127a2e" onclick="mrFrom=mrTo=mrM=mrF='';marginReport()">📈 Margin report</button><button class="btn sm" onclick="purchaseRates()">🧾 Purchase rates</button><button class="btn plain sm" onclick="dealerReport('xls')">📊 Excel</button><button class="btn plain sm" onclick="accT='dealer';go('acc')">Full dealer ledger →</button></div></div></div></div>`;
 }
 // dealer ledger: every vehicle bought and every payment, date-wise, with running balance (+ = advance with dealer)
 function dealerLedger(){
@@ -786,6 +786,7 @@ function vDash(){
       <div style="opacity:.9">Today <b>${todaySales.length}</b> sold · this month <b>${monthSales.length}</b> sold${prevSameDays||monthSales.length?` <span class="dchip">${monthSales.length>=prevSameDays?'▲':'▼'} ${Math.abs(monthSales.length-prevSameDays)} vs same days last month</span>`:''}</div></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">
       <button class="btn dbtn" onclick="todaySummary()">📋 Today's report</button>
+      <button class="btn dbtn" onclick="mrFrom=mrTo=mrM=mrF='';marginReport()">📈 Margin report</button>
       <button class="btn dbtn" onclick="go('money')">🎛️ Control Room</button>
       <button class="btn dbtn" onclick="newSale()">🏍️ New sale</button>
       <button class="btn dbtn" onclick="go('stock');setTimeout(()=>$('#fStock [name=chassis]')?.focus(),0)">📦 Add stock</button>
@@ -851,7 +852,7 @@ function vStock(){
     <div class="row" style="align-self:end"><button class="btn">Save vehicle</button><span class="note">Challan No, Model & Colour stay filled for the next vehicle.</span></div>
   </form>${LAST_RATE?`<div class="ratelast">${LAST_RATE}</div>`:''}${dl('dlModels',S.models)}${dl('dlCols',S.colours)}</div>
   <div class="card"><div class="row" style="margin-bottom:12px">
-    <h2 class="grow" style="margin:0">Stock register</h2><button class="btn plain sm" onclick="purchaseRates()">🧾 Purchase rates</button>
+    <h2 class="grow" style="margin:0">Stock register</h2><button class="btn plain sm" onclick="purchaseRates()">🧾 Purchase rates</button><button class="btn plain sm" onclick="mrFrom=mrTo=mrM=mrF='';marginReport()">📈 Margin (bought vs sold)</button>
     <select id="sf" style="width:auto" onchange="stockF=this.value;stockList()"><option value="in">In stock</option><option value="sold">Sold</option><option value="returned">Returned</option><option value="all">All</option></select>
     <input id="sq" placeholder="Search chassis / engine / model…" style="max-width:260px" value="${esc(stockQ)}" oninput="stockQ=this.value;stockList()">
     <button class="btn plain sm" onclick="csv('stock')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('stock')">📄 PDF</button>
@@ -3590,8 +3591,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=58;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-03T20:46';
+const APP_NO=59;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-03T20:53';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
