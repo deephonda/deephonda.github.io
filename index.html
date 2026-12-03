@@ -338,32 +338,32 @@ function prModels(L){ const G={}; L.forEach(v=>{const k=txt(v.model)||'—', c=n
 function prPeriods(L){ const G={}; L.forEach(v=>{const k=txt(v.model)||'—', c=num(v.cost), g=G[k]=G[k]||{n:0,nc:0,P:[]}; g.n++; if(!c){g.nc++;return}
     const last=g.P[g.P.length-1]; if(last&&last.rate===c){last.to=v.date;last.n++} else g.P.push({from:v.date,to:v.date,rate:c,n:1}) });
   return Object.entries(G).map(([k,g])=>{g.first=g.P[0]; g.now=g.P[g.P.length-1]; g.diff=g.P.length?g.now.rate-g.first.rate:0; return [k,g]}).sort((a,b)=>b[1].n-a[1].n) }
-function prChg(d,base){ if(!d) return '<span style="color:var(--muted)">same</span>'; const pc=base?(' ('+(Math.abs(d)*100/base).toFixed(1)+'%)'):'';
-  return d>0?`<b style="color:var(--red)">▲ ${rs(d)} badha</b><span class="sub2" style="color:var(--red)">${pc}</span>`:`<b style="color:var(--green)">▼ ${rs(-d)} ghata</b><span class="sub2" style="color:var(--green)">${pc}</span>` }
+function prChg(d,base){ if(!d) return '<span style="color:var(--muted)">No change</span>'; const pc=base?(' ('+(Math.abs(d)*100/base).toFixed(1)+'%)'):'';
+  return d>0?`<b style="color:var(--red)">▲ +${rs(d)}</b><span class="sub2" style="color:var(--red)">${pc}</span>`:`<b style="color:var(--green)">▼ −${rs(-d)}</b><span class="sub2" style="color:var(--green)">${pc}</span>` }
 function purchaseRates(){
   const L=prRows(), M=prPeriods(L), all=[...new Set(DB.stock.map(v=>txt(v.model)).filter(Boolean))].sort();
   const up=M.filter(([k,g])=>g.diff>0).length, dn=M.filter(([k,g])=>g.diff<0).length;
-  openDlg('🧾 Dealer purchase rates – rate kab badla?',`
+  openDlg('🧾 Purchase Rate Report – dealer rate changes',`
    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
     <label style="margin:0">Model<select style="width:auto" onchange="prM=this.value;purchaseRates()"><option value="">All models</option>${all.map(m=>`<option ${m===prM?'selected':''}>${esc(m)}</option>`).join('')}</select></label>
     <label style="margin:0">From<input type="date" style="width:auto" value="${prFrom}" onchange="prFrom=this.value;purchaseRates()"></label>
     <label style="margin:0">To<input type="date" style="width:auto" value="${prTo}" onchange="prTo=this.value;purchaseRates()"></label>
     ${prM||prFrom||prTo?`<button class="btn plain sm" onclick="prM=prFrom=prTo='';purchaseRates()">✕ Clear</button>`:''}</div>
-   <h3 style="margin:4px 0 2px">1) Pehle rate → Ab rate</h3><div class="sub2" style="margin-bottom:6px">${up} model ka rate badha · ${dn} ka ghata · ${M.length-up-dn} same</div>
-   <div class="tablewrap"><table class="nice"><thead><tr><th>Model</th><th class="num">Pehle rate (shuru)</th><th class="num">Ab rate (latest)</th><th class="num">Kitna farak</th><th class="num">Kitni baar badla</th></tr></thead><tbody>
-   ${M.map(([k,g])=>!g.P.length?`<tr><td><b>${esc(k)}</b></td><td colspan="4" style="color:var(--amber)">${g.n} gaadi – rate nahi bhara</td></tr>`:
-     `<tr><td><b>${esc(k)}</b><div class="sub2">${g.n} gaadi${g.nc?` · <span style="color:var(--amber)">${g.nc} bina rate</span>`:''}</div></td>
-      <td class="num"><b>${rs(g.first.rate)}</b><div class="sub2">${fd(g.first.from)} se</div></td>
-      <td class="num"><b>${rs(g.now.rate)}</b><div class="sub2">${fd(g.now.from)} se</div></td>
-      <td class="num">${prChg(g.diff,g.first.rate)}</td><td class="num">${g.P.length-1?g.P.length-1+' baar':'—'}</td></tr>`).join('')}</tbody></table></div>
-   <h3 style="margin:16px 0 6px">2) Model-wise – kis date se kis date tak kis rate pe</h3>
-   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:10px">
+   <h3 style="margin:4px 0 2px">1. Rate summary – opening vs current rate</h3><div class="sub2" style="margin-bottom:6px">Rate increased: ${up} model${up===1?'':'s'} · Rate decreased: ${dn} · No change: ${M.length-up-dn}</div>
+   <div class="tablewrap"><table class="nice"><thead><tr><th>Model</th><th class="num">Opening rate</th><th class="num">Current rate</th><th class="num">Net change</th><th class="num">Revisions</th></tr></thead><tbody>
+   ${M.map(([k,g])=>!g.P.length?`<tr><td><b>${esc(k)}</b></td><td colspan="4" style="color:var(--amber)">${g.n} vehicle${g.n>1?'s':''} – purchase rate not entered</td></tr>`:
+     `<tr><td><b>${esc(k)}</b><div class="sub2">${g.n} vehicle${g.n>1?'s':''}${g.nc?` · <span style="color:var(--amber)">${g.nc} rate not entered</span>`:''}</div></td>
+      <td class="num"><b>${rs(g.first.rate)}</b><div class="sub2">from ${fd(g.first.from)}</div></td>
+      <td class="num"><b>${rs(g.now.rate)}</b><div class="sub2">from ${fd(g.now.from)}</div></td>
+      <td class="num">${prChg(g.diff,g.first.rate)}</td><td class="num">${g.P.length-1}</td></tr>`).join('')}</tbody></table></div>
+   <h3 style="margin:16px 0 6px">2. Rate history by model</h3>
+   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));gap:10px">
    ${M.filter(([k,g])=>g.P.length).map(([k,g])=>`<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff">
      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:15px">${esc(k)}</b><span style="font-size:12.5px">${prChg(g.diff,g.first.rate)}</span></div>
-     <table class="nice" style="margin-top:6px"><thead><tr><th>Kab se – kab tak</th><th class="num">Rate</th><th class="num">Gaadi</th><th class="num">Pichhle se</th></tr></thead><tbody>
-     ${g.P.map((r,i)=>`<tr class="${i===g.P.length-1?'prNow':''}"><td>${fd(r.from)}${r.to!==r.from?' → '+fd(r.to):''}${i===g.P.length-1?' <span class="sub2" style="color:var(--green)">(abhi)</span>':''}</td><td class="num"><b>${rs(r.rate)}</b></td><td class="num">${r.n}</td><td class="num">${i?prChg(r.rate-g.P[i-1].rate):'<span class="sub2">pehla</span>'}</td></tr>`).join('')}
-     </tbody></table>${g.nc?`<div class="sub2" style="color:var(--amber);margin-top:4px">${g.nc} gaadi ka rate nahi bhara – Stock me Edit karke bharein</div>`:''}</div>`).join('')}</div>
-   <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">3) Har gaadi ki list (${L.length}) – kholne ke liye tap karein</summary>
+     <table class="nice" style="margin-top:6px"><thead><tr><th>Effective period</th><th class="num">Rate</th><th class="num">Qty</th><th class="num">Change</th></tr></thead><tbody>
+     ${g.P.map((r,i)=>`<tr class="${i===g.P.length-1?'prNow':''}"><td>${fd(r.from)}${r.to!==r.from?' → '+fd(r.to):''}${i===g.P.length-1?' <span class="sub2" style="color:var(--green)">(current)</span>':''}</td><td class="num"><b>${rs(r.rate)}</b></td><td class="num">${r.n}</td><td class="num">${i?prChg(r.rate-g.P[i-1].rate):'<span class="sub2">Opening</span>'}</td></tr>`).join('')}
+     </tbody></table>${g.nc?`<div class="sub2" style="color:var(--amber);margin-top:4px">Purchase rate not entered for ${g.nc} vehicle${g.nc>1?'s':''} – fill it via Stock → Edit</div>`:''}</div>`).join('')}</div>
+   <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">3. Vehicle-wise purchase register (${L.length}) – tap to open</summary>
    <div class="tablewrap" style="max-height:46vh;margin-top:6px"><table class="nice"><thead><tr><th>Date</th><th>Purchase challan</th><th>Model</th><th>Colour</th><th>Chassis</th><th class="num">Rate</th><th>Status</th></tr></thead><tbody>
    ${L.map(v=>`<tr><td>${fd(v.date)}</td><td>${esc(v.challan||'—')}</td><td>${esc(v.model||'')}</td><td>${esc(v.colour||'')}</td><td class="mono" style="font-size:12px">${esc(v.chassis||'')}</td><td class="num">${num(v.cost)?`<b>${rs(v.cost)}</b>`:'<span style="color:var(--amber)">no rate</span>'}</td><td>${v.status==='sold'?'Sold':'In stock'}</td></tr>`).join('')}</tbody>
    <tfoot><tr class="tot"><td colspan="5">Total (${L.length} vehicles)</td><td class="num">${rs(L.reduce((a,v)=>a+num(v.cost),0))}</td><td></td></tr></tfoot></table></div></details>`,
@@ -2312,7 +2312,7 @@ function csv(which){
       ()=>dayRows().map(r=>({...r,head:headOf(r),type:r.type==='in'?'Receipt':'Payment',paidBy:r.saleId?'':PB(r),partner:r.pid?pName(r.pid):'',paidTo:r.payee?epName(r.payee):'',paymentType:r.ptype||'',forMonth:mLabel(r.forMonth),notInCash:r.by||r.old?'Yes':''}))],
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
     dealerLedger:[['date','type','part','ref','how','pur','paid','bal'],()=>dealerLedger()],
-    rates:[['model','from','to','rate','vehicles','changeFromPrevious','note'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,from:r.from,to:r.to,rate:r.rate,vehicles:r.n,changeFromPrevious:i?r.rate-g.P[i-1].rate:'',note:i===g.P.length-1?'current rate':(i?'':'first rate')})),...(g.P.length>1?[{model:k,from:g.first.from,to:g.now.to,rate:'',vehicles:'',changeFromPrevious:g.diff,note:'TOTAL change '+g.first.rate+' -> '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,note:'no rate filled'}]:[])])],
+    rates:[['model','effectiveFrom','effectiveTo','purchaseRate','vehicles','changeVsPrevious','remarks'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,effectiveFrom:r.from,effectiveTo:i===g.P.length-1?'Current':r.to,purchaseRate:r.rate,vehicles:r.n,changeVsPrevious:i?r.rate-g.P[i-1].rate:'',remarks:i?(r.rate>g.P[i-1].rate?'Increased':'Decreased'):'Opening rate'})),...(g.P.length>1?[{model:k,effectiveFrom:'',effectiveTo:'',purchaseRate:'',vehicles:'',changeVsPrevious:g.diff,remarks:'Net change: '+g.first.rate+' to '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,remarks:'Purchase rate not entered'}]:[])])],
     rateVehicles:[['date','challan','model','colour','engine','chassis','cost','status'],()=>prRows()],
     enquiries:[['no','date','name','phone','model','exchange','followUp','status','lastSaid','lastCall','notes'],()=>enqRows()],
     dealer:[['date','amount','mode','paidBy','ref','challans','particulars'],()=>oldest(dpRows()).map(r=>({...r,paidBy:PB(r)}))],
@@ -2600,13 +2600,26 @@ function pdfData(which){
       foot:[['','','','','Total',rs(D.A.purchase),rs(D.A.paid),(D.bal<=0?'+ ':'− ')+rs(Math.abs(D.bal))]]};
   }
   if(which==='rates'){
-    const L=prRows(), M=prPeriods(L);
-    return {title:'Purchase rates – vehicles bought from '+(DB.settings.dealerName||'dealer'),sub:[prM||'All models',prFrom||prTo?`${prFrom?fd(prFrom):'start'} to ${prTo?fd(prTo):'today'}`:'All dates',L.length+' vehicles'].join(' · '),num:[5],
-      pre:{head:['Model','Kab se – kab tak','Rate','Gaadi','Pichhle se farak'],num:[2,3,4],rows:M.flatMap(([k,g])=>[...g.P.map((r,i)=>[i?'':k,fd(r.from)+(r.to!==r.from?' → '+fd(r.to):'')+(i===g.P.length-1?' (abhi)':''),rs(r.rate),r.n,i?((r.rate-g.P[i-1].rate)>0?'▲ +'+rs(r.rate-g.P[i-1].rate):(r.rate-g.P[i-1].rate)<0?'▼ −'+rs(g.P[i-1].rate-r.rate):'same'):'pehla']),
-        ...(g.P.length>1?[['',`Kul: ${rs(g.first.rate)} → ${rs(g.now.rate)}`,'','',g.diff>0?'▲ +'+rs(g.diff):g.diff<0?'▼ −'+rs(-g.diff):'same']]:[]),...(g.nc?[['',g.nc+' gaadi bina rate','','','']]:[])])},
-      head:['Date','Purchase challan','Model','Colour','Chassis','Rate','Status'],
-      rows:L.map(v=>[fd(v.date),v.challan||'',v.model||'',v.colour||'',v.chassis||'',num(v.cost)?rs(v.cost):'no rate',v.status==='sold'?'Sold':'In stock']),
-      foot:[['','','','','Total ('+L.length+')',rs(L.reduce((a,v)=>a+num(v.cost),0)),'']]};
+    const L=prRows(), M=prPeriods(L), dl=DB.settings.dealerName||'Dealer';
+    const C='font-size:10.5px;padding:5px 7px;border:1px solid #d9d9d9', H=C+';background:#f3f3f3;font-weight:700;text-align:left', N=';text-align:right;white-space:nowrap';
+    const chg=(d,base)=>!d?'<span style="color:#666">No change</span>':`<b style="color:${d>0?'#b30000':'#127a2e'}">${d>0?'▲ +':'▼ −'}${rs(Math.abs(d))}</b>${base?` <span style="color:#666">(${d>0?'+':'−'}${(Math.abs(d)*100/base).toFixed(2)}%)</span>`:''}`;
+    const up=M.filter(([k,g])=>g.diff>0).length, dn=M.filter(([k,g])=>g.diff<0).length, nr=M.reduce((a,[k,g])=>a+g.nc,0);
+    const box=(t,v,c)=>`<td style="border:1px solid #ddd;border-radius:6px;padding:7px 10px;width:20%"><div style="font-size:9.5px;color:#666;text-transform:uppercase;letter-spacing:.4px">${t}</div><div style="font-size:15px;font-weight:700;color:${c||'#111'}">${v}</div></td>`;
+    const h2=t=>`<div style="font-size:12.5px;font-weight:700;color:#b30000;margin:14px 0 5px;border-bottom:1px solid #eee;padding-bottom:3px">${t}</div>`;
+    const sum=`<table style="width:100%;border-collapse:separate;border-spacing:6px 0;margin:10px 0 2px"><tr>${box('Models',M.length)}${box('Vehicles purchased',L.length)}${box('Rate increased',up+' model'+(up===1?'':'s'),'#b30000')}${box('Rate decreased',dn+' model'+(dn===1?'':'s'),'#127a2e')}${box('Rate not entered',nr+' vehicle'+(nr===1?'':'s'),nr?'#b36b00':'#111')}</tr></table>`;
+    const t1=`<table style="width:100%;border-collapse:collapse"><thead><tr><th style="${H}">Model</th><th style="${H+N}">Vehicles</th><th style="${H+N}">Opening rate</th><th style="${H}">Opening date</th><th style="${H+N}">Current rate</th><th style="${H}">Effective from</th><th style="${H+N}">Net change</th><th style="${H+N}">Revisions</th></tr></thead><tbody>
+      ${M.map(([k,g],i)=>`<tr style="background:${i%2?'#fafafa':'#fff'}"><td style="${C}"><b>${esc(k)}</b></td><td style="${C+N}">${g.n}</td>${g.P.length?`<td style="${C+N}">${rs(g.first.rate)}</td><td style="${C}">${fd(g.first.from)}</td><td style="${C+N}"><b>${rs(g.now.rate)}</b></td><td style="${C}">${fd(g.now.from)}</td><td style="${C+N}">${chg(g.diff,g.first.rate)}</td><td style="${C+N}">${g.P.length-1}</td>`:`<td style="${C};color:#b36b00" colspan="6">Purchase rate not entered</td>`}</tr>`).join('')}</tbody></table>`;
+    const t2=M.filter(([k,g])=>g.P.length).map(([k,g])=>`<table style="width:100%;border-collapse:collapse;margin-bottom:8px;page-break-inside:avoid"><thead>
+      <tr><th colspan="5" style="${C};background:#7a0000;color:#fff;text-align:left;font-size:11px">${esc(k)}<span style="float:right;font-weight:400">${rs(g.first.rate)} → ${rs(g.now.rate)} &nbsp;|&nbsp; Net: ${g.diff?(g.diff>0?'+':'−')+rs(Math.abs(g.diff)):'No change'}</span></th></tr>
+      <tr><th style="${H};width:22%">Effective from</th><th style="${H};width:22%">Effective to</th><th style="${H+N}">Purchase rate</th><th style="${H+N}">Vehicles</th><th style="${H+N}">Change vs previous</th></tr></thead><tbody>
+      ${g.P.map((r,i)=>{const cur=i===g.P.length-1; return `<tr style="background:${cur?'#fff7e0':'#fff'}"><td style="${C}">${fd(r.from)}</td><td style="${C}">${cur?'<b>Current</b> (last purchase '+fd(r.to)+')':fd(r.to)}</td><td style="${C+N}"><b>${rs(r.rate)}</b></td><td style="${C+N}">${r.n}</td><td style="${C+N}">${i?chg(r.rate-g.P[i-1].rate,g.P[i-1].rate):'<span style="color:#666">Opening rate</span>'}</td></tr>`}).join('')}
+      ${g.nc?`<tr><td colspan="5" style="${C};color:#b36b00;font-size:9.5px">Note: purchase rate not entered for ${g.nc} vehicle${g.nc>1?'s':''} of this model.</td></tr>`:''}</tbody></table>`).join('');
+    const t3=`<table style="width:100%;border-collapse:collapse"><thead><tr><th style="${H}">#</th><th style="${H}">Date</th><th style="${H}">Purchase challan</th><th style="${H}">Model</th><th style="${H}">Colour</th><th style="${H}">Chassis no.</th><th style="${H+N}">Purchase rate</th><th style="${H}">Status</th></tr></thead><tbody>
+      ${L.map((v,i)=>`<tr style="background:${i%2?'#fafafa':'#fff'}"><td style="${C}">${i+1}</td><td style="${C}">${fd(v.date)}</td><td style="${C}">${esc(v.challan||'—')}</td><td style="${C}">${esc(v.model||'')}</td><td style="${C}">${esc(v.colour||'')}</td><td style="${C};font-family:monospace">${esc(v.chassis||'')}</td><td style="${C+N}">${num(v.cost)?rs(v.cost):'<span style="color:#b36b00">Not entered</span>'}</td><td style="${C}">${v.status==='sold'?'Sold':'In stock'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="6" style="${H}">Total – ${L.length} vehicles</td><td style="${H+N}">${rs(L.reduce((a,v)=>a+num(v.cost),0))}</td><td style="${H}"></td></tr></tfoot></table>`;
+    return {title:'Purchase Rate Report',sub:[dl,prM||'All models',prFrom||prTo?`${prFrom?fd(prFrom):'Start'} to ${prTo?fd(prTo):fd(today())}`:'All dates'].join(' · '),rows:[],
+      html:sum+h2('1. Rate summary – opening vs current rate')+t1+h2('2. Rate history by model')+t2+`<div style="page-break-before:always"></div>`+h2('3. Vehicle-wise purchase register')+t3+
+        `<div style="font-size:9px;color:#777;margin-top:10px">Rates are taken from the purchase rate entered for each vehicle in Stock. ▲ = rate increased, ▼ = rate decreased compared with the previous rate.</div>`};
   }
   if(which==='pending'){
     const L=pendingRows(), G={}; L.forEach(r=>{const k=r.kind+'|'+r.group; (G[k]=G[k]||{kind:r.kind,group:r.group,n:0,v:0}); G[k].n++; G[k].v+=r.amount});
@@ -2709,15 +2722,15 @@ function pdfTable(head,rows,foot,numCols=[]){
   ${(foot||[]).map(r=>`<tr style="font-weight:700;background:#fafafa">${r.length===1?`<td colspan="${head.length}" style="border:1px solid #bbb;padding:4px 5px">${esc(r[0])}</td>`:r.map((v,i)=>td(v,i)).join('')}</tr>`).join('')}</tbody></table>`;
 }
 async function pdfExport(which){
-  const D=pdfData(which); if(!D.rows.length&&!D.pre){alert('Nothing in this list.');return}
+  const D=pdfData(which); if(!D.html&&!D.rows.length&&!D.pre){alert('Nothing in this list.');return}
   const S=DB.settings, now=new Date().toLocaleString('en-IN');
   const el=document.createElement('div');
   el.style.cssText='font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;color:#111;width:1040px;background:#fff;padding:0;margin:0;box-sizing:border-box';
   el.innerHTML=`<div style="border-bottom:2px solid #c00;padding-bottom:6px;display:flex;justify-content:space-between;gap:10px">
     <div><div style="font-size:18px;font-weight:700;color:#c00">${esc(S.name)}</div><div style="font-size:10px">${esc(S.address)} · ${esc(S.phones)}${S.gstin?' · GSTIN '+esc(S.gstin):''}</div></div>
     <div style="text-align:right"><div style="font-size:15px;font-weight:700">${esc(D.title)}</div><div style="font-size:10px">${esc(D.sub)}</div><div style="font-size:9px;color:#666">Printed ${esc(now)}</div></div></div>
-    ${D.pre?pdfTable(D.pre.head,D.pre.rows,null,D.pre.num)+'<div style="height:8px"></div>':''}
-    ${D.rows.length?pdfTable(D.head,D.rows,D.foot,D.num||[]):'<p style="font-size:11px">No entries.</p>'}`;
+    ${D.html?D.html:`${D.pre?pdfTable(D.pre.head,D.pre.rows,null,D.pre.num)+'<div style="height:8px"></div>':''}
+    ${D.rows.length?pdfTable(D.head,D.rows,D.foot,D.num||[]):'<p style="font-size:11px">No entries.</p>'}`}`;
   toast('⏳ Creating PDF…');
   try{await loadPDF()}catch(e){alert('Internet is needed to create a PDF. Check your connection and try again.');return}
   try{
@@ -3438,8 +3451,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=53;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-03T19:38';
+const APP_NO=54;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-03T19:44';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
