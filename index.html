@@ -24,9 +24,19 @@ header{background:var(--red);color:#fff;padding:12px 16px;display:flex;align-ite
 header h1{font-size:34px;margin:0;font-weight:800;letter-spacing:.5px;line-height:1.1;text-shadow:0 1px 2px rgba(0,0,0,.2)}@media(max-width:700px){header h1{font-size:26px}header>div:first-child{padding-left:4px!important}}
 header .sub{font-size:12px;opacity:.85}
 header .grow{flex:1}
-nav{display:flex;gap:4px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);padding:0 8px;position:sticky;top:0;z-index:5}
-nav button{border:0;background:none;padding:12px 14px;font:inherit;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
-nav button.on{color:var(--red);border-bottom-color:var(--red)}
+.hact{display:flex;gap:6px;flex-wrap:nowrap;margin-left:auto}
+.hact .hb{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:9px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.hact .hb:hover{background:#fff;color:var(--red)}
+@media(max-width:700px){.hact{width:100%}.hact .hb{flex:1;padding:8px 4px;font-size:12.5px}}
+nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:7px max(10px,calc((100% - 1400px)/2));position:sticky;top:0;z-index:5;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+nav button{border:1px solid transparent;background:none;padding:6px 11px;font:inherit;font-size:13.5px;font-weight:600;color:#4a4f57;border-radius:9px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;line-height:1.2;transition:background .15s,color .15s}
+nav button:hover{background:#f6f2f2;color:var(--red)}
+nav button .nic{font-size:14px;line-height:1}
+nav button.on{background:var(--red);color:#fff;box-shadow:0 2px 6px rgba(179,0,0,.25)}
+nav .nsep{display:none}
+nav button{justify-content:center}
+@media (max-width:1100px){nav{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (max-width:700px){nav{display:flex;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{flex:0 0 auto}}
 main{max-width:1440px;margin:0 auto;padding:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
 .card h2{margin:0 0 12px;font-size:16px}
@@ -143,7 +153,7 @@ dialog .df{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8
   #print table{font-size:13px}
   #print th,#print td{border:1px solid #999;white-space:normal}
 }
-@media (pointer:coarse){input,select,textarea{font-size:16px}nav button{padding:14px 16px}}
+@media (pointer:coarse){input,select,textarea{font-size:16px}nav button{padding:8px 12px}}
 html{-webkit-text-size-adjust:100%}
 .rc h3{margin:0;color:var(--red);font-size:22px}
 .rc .hd{border-bottom:2px solid var(--red);padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;gap:12px}
@@ -161,10 +171,12 @@ a.btn{text-decoration:none}
   <div class="grow"></div>
   <span id="hWho" class="hwho hide"></span>
   <span id="sync" class="sub" style="margin-right:4px"></span>
-  <button class="btn ghost sm" style="background:#fff" onclick="backupJSON()">⬇ Backup now</button>
-  <button id="hRep" class="btn ghost sm" style="background:#fff;margin-left:6px" onclick="reportDlg()" title="Report for company visits">📊 Report</button>
-  <button class="btn ghost sm" style="background:#fff;margin-left:6px" onclick="appRefresh()" title="Reload the app and get the latest data">⟳ Refresh</button>
-  <button id="hOut" class="btn ghost sm hide" style="background:#fff;margin-left:6px" onclick="cloudLogout()">⎋ Logout</button>
+  <div class="hact">
+  <button class="hb" onclick="backupJSON()" title="Download a backup file">⬇ Backup</button>
+  <button id="hRep" class="hb" onclick="reportDlg()" title="Report for company visits">📊 Report</button>
+  <button class="hb" onclick="appRefresh()" title="Reload the app and get the latest data">⟳ Refresh</button>
+  <button id="hOut" class="hb hide" onclick="cloudLogout()">⎋ Logout</button>
+  </div>
 </header>
 <nav id="nav"></nav>
 <main id="app"></main>
@@ -242,7 +254,9 @@ const saleReceived=s=>(s.payments||[]).reduce((a,p)=>a+num(p.amount),0);
 function openDlg(title,body,foot){$('#dlgT').textContent=title;$('#dlgB').innerHTML=body;$('#dlgF').innerHTML=foot||'';dlg.showModal()}
 
 /* ---------- navigation ---------- */
-const TABS=[['dash','Dashboard'],['money','🎛️ Control Room'],['stock','Stock'],['sales','Sales'],['fin','Finance'],['dues','Customer Dues'],['old','Old Vehicles'],['day','Day Book'],['cash','Cash Book'],['ledger','Ledgers'],['acc','Accounts'],['enq','Enquiries'],['att','Attendance'],['tally','Tally'],['set','Settings & Backup']];
+const TABS=[['dash','Dashboard'],['money','Control Room'],['stock','Stock'],['sales','Sales'],['fin','Finance'],['dues','Customer Dues'],['old','Old Vehicles'],['day','Day Book'],['cash','Cash Book'],['ledger','Ledgers'],['acc','Accounts'],['enq','Enquiries'],['att','Attendance'],['tally','Tally'],['set','Settings']];
+const TAB_IC={dash:'🏠',money:'🎛️',stock:'📦',sales:'🏍️',fin:'🏦',dues:'⏳',old:'🔁',day:'📒',cash:'💵',ledger:'📚',acc:'🧮',enq:'📞',att:'🗓️',tally:'🔗',set:'⚙️'};
+const TAB_GAP=new Set(['stock','day','enq','set']);
 let tab='dash'; try{tab=localStorage.getItem(KEY+'_tab')||'dash'}catch(e){}
 if(['dealer','rent','exp','partners'].includes(tab)){accT=tab;tab='acc'}
 function go(t){tab=t;try{localStorage.setItem(KEY+'_tab',t)}catch(e){};render()}
@@ -259,7 +273,7 @@ function render(){
   appDirty=false; $('#syncbar').classList.add('hide'); setSync();
   $('#hName').textContent=DB.settings.name;
   $('#hAddr').textContent=DB.settings.address+'  ·  '+DB.settings.phones;
-  $('#nav').innerHTML=TABS.map(([k,v])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${v}</button>`).join('');
+  $('#nav').innerHTML=TABS.map(([k,v])=>`${TAB_GAP.has(k)?'<i class="nsep"></i>':''}<button class="${k===tab?'on':''}" onclick="go('${k}')"><span class="nic">${TAB_IC[k]||''}</span>${v}</button>`).join('');
   ({dash:vDash,stock:vStock,sales:vSales,fin:vFin,money:vMoney,att:vAtt,day:vDay,acc:vAcc,dues:vDues,old:vOld,cash:vCash,ledger:vLedger,enq:vEnq,tally:vTally,set:vSet})[tab]();
 }
 
@@ -3424,8 +3438,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=52;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-03T19:35';
+const APP_NO=53;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-03T19:38';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
