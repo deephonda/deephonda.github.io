@@ -329,7 +329,7 @@ const FB_CONFIG={apiKey:"AIzaSyBwEfdGtbhXbaiqVv34K1olQDwWSvD301E",authDomain:"ho
 const FBK=KEY+'_fbcfg';
 function fbCfg(){if(FB_CONFIG)return FB_CONFIG;try{return JSON.parse(localStorage.getItem(FBK))||null}catch(e){return null}}
 const CLOUD=!!fbCfg();
-let MYNAME='', STOCKA=[], FINERR=false, MYP=null, ENQOK=null, STAFF=false,FINQ=[],staffQ='',STOCKV=[],STOCKP=[],STOCKF=[],LAST_SV='';
+let MYOFF=false, MYNAME='', STOCKA=[], FINERR=false, MYP=null, ENQOK=null, STAFF=false,FINQ=[],staffQ='',STOCKV=[],STOCKP=[],STOCKF=[],LAST_SV='';
 let FB=null,cloudReady=false,READONLY=false,SYNCED={},UNSUB=[],appDirty=false,cloudEmail='',pendingN=0,SYNC_ST='';
 function save(){
   if(STAFF){ enqNos(); staffEnqPush(); return }
@@ -3961,8 +3961,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=72;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-06T10:22';
+const APP_NO=73;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-06T14:23';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -4195,7 +4195,7 @@ const accUsers=()=>{try{return ACC&&ACC.j?JSON.parse(ACC.j)||[]:[]}catch(e){retu
 function accWrite(U,msg){
   U=U.map(u=>({...u,email:String(u.email||'').trim().toLowerCase()})).filter(u=>u.email);
   const d={j:JSON.stringify(U),all:U.map(u=>u.email),at:FB.F.serverTimestamp(),by:cloudEmail};
-  PERMS.forEach(([k])=>d[k]=U.filter(u=>u[k]).map(u=>u.email));
+  PERMS.forEach(([k])=>d[k]=U.filter(u=>u[k]&&!u.off).map(u=>u.email)); d.off=U.filter(u=>u.off).map(u=>u.email);
   ACC={...d}; collSync(U);
   return FB.F.setDoc(FB.F.doc(FB.db,'shops',SHOP,'meta','access'),d).then(()=>{if(msg)toast(msg)}).catch(e=>alert('⚠ Not saved: '+((e&&e.code)||e)));
 }
@@ -4222,10 +4222,11 @@ function accListen(){
 }
 function accTable(){
   const U=accUsers();
-  return `${U.length?`<div class="tablewrap"><table><tr><th>Name</th><th>Login email</th>${PERMS.map(([,l,t])=>`<th title="${t}">${l}</th>`).join('')}<th title="Can hold money (shows in Day Book “received / paid by”)">Money holder</th><th></th></tr>
-  ${U.map((u,i)=>`<tr><td><b>${esc(u.name)}</b></td><td class="mono" style="font-size:.85em">${esc(u.email)}</td>
+  return `${U.length?`<div class="tablewrap"><table><tr><th>Name</th><th>Login email</th>${PERMS.map(([,l,t])=>`<th title="${t}">${l}</th>`).join('')}<th title="Can hold money (shows in Day Book “received / paid by”)">Money holder</th><th title="Stop = he cannot use the app on his phone; his name and old entries stay">App login</th><th></th></tr>
+  ${U.map((u,i)=>`<tr style="${u.off?'background:#f4f4f5;color:#888':''}"><td><b>${esc(u.name)}</b>${u.off?'<div><span class="attchip" style="background:#fde8e8;color:#b42318;font-size:11px">⛔ Login stopped</span></div>':''}</td><td class="mono" style="font-size:.85em">${esc(u.email)}</td>
     ${PERMS.map(([k])=>`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px" ${u[k]?'checked':''} onchange="accSet(${i},'${k}',this.checked)"></td>`).join('')}
     <td style="text-align:center"><input type="checkbox" style="width:20px;height:20px" ${u.money?'checked':''} onchange="accSet(${i},'money',this.checked)"></td>
+    <td style="text-align:center;white-space:nowrap">${u.off?`<button class="btn sm" style="background:#127a2e" onclick="accOff(${i},false)">▶ Allow login</button>`:`<button class="btn plain sm" style="color:var(--red)" onclick="accOff(${i},true)">⛔ Stop login</button>`}</td>
     <td style="white-space:nowrap"><button class="btn plain sm" onclick="accReset(${i})" title="Send a password-reset email">🔑 Password</button> <button class="btn plain sm" style="color:var(--red)" onclick="accDel(${i})">🗑 Remove</button></td></tr>`).join('')}</table></div>`:'<p class="note">No employees yet.</p>'}
   ${ACC_ERR?`<p class="warn">⚠ Could not read the employee list (${esc(ACC_ERR)}).</p>`:''}`;
 }
@@ -4235,6 +4236,9 @@ function accSet(i,k,v){
   u[k]=v; if(!PERMS.some(([p])=>u[p])&&!confirm(`${u.name} will have no power at all (cannot open anything). OK?`)){$('#accBox').innerHTML=accTable();return}
   accWrite(U,`✓ ${u.name}: ${(PERMS.find(p=>p[0]===k)||[,k==='money'?'Money holder':k])[1]} ${v?'ON':'OFF'}`);
 }
+function accOff(i,v){ const U=accUsers(), u=U[i]; if(!u) return;
+  if(v&&!confirm(`Stop ${u.name}'s login?\n\n${u.email} will NOT be able to open or use the app on his phone.\nHis name, ticks and old entries stay here – you can allow him again any time.`)) return;
+  u.off=!!v; accWrite(U,v?`⛔ ${u.name}: login stopped`:`✓ ${u.name}: login allowed again`).then(()=>{const b=$('#accBox'); if(b) b.innerHTML=accTable()}) }
 function accDel(i){
   const U=accUsers(), u=U[i]; if(!u) return; const code=String(10+Math.floor(Math.random()*90));
   const t=prompt(`Remove ${u.name} (${u.email})?\nHe will not be able to open the app any more.\n\nTo confirm, type this number:  ${code}`);
@@ -4483,7 +4487,7 @@ function staffStart(){ document.querySelectorAll('.hb.own').forEach(b=>b.classLi
   UNSUB.push(F.onSnapshot(F.doc(db,'shops',SHOP,'meta','access'),snap=>{
     const d=snap.exists()?snap.data():null, me=String(cloudEmail).toLowerCase();
     try{MYNAME=((d&&d.j?JSON.parse(d.j):[]).find(u=>u.email===me)||{}).name||''}catch(x){MYNAME=''}
-    MYP=d?{fin:(d.fin||[]).includes(me),sale:(d.sale||[]).includes(me),enq:(d.enq||[]).includes(me),full:(d.full||[]).includes(me)}:null;
+    MYOFF=!!(d&&(d.off||[]).includes(me)); MYP=d?{fin:(d.fin||[]).includes(me),sale:(d.sale||[]).includes(me),enq:(d.enq||[]).includes(me),full:(d.full||[]).includes(me)}:null;
     if(MYP&&MYP.full){ let n=0; try{n=+sessionStorage.getItem('fullR')||0; sessionStorage.setItem('fullR',n+1)}catch(e){} if(n<2){ location.reload(); return } }
     if(!first) staffView();
   },()=>{MYP=null}));
@@ -4506,6 +4510,7 @@ function staffView(){
   setSync(); document.querySelectorAll('button[onclick="backupJSON()"]').forEach(b=>b.style.display='none');
   const tabs=[['fin','Finance'],['sale','New Sale'],['enq','Enquiries']].filter(([k])=>MYP?MYP[k]:(k==='enq'?ENQOK!==false:!FINERR));
   if(!MYP&&FINERR&&ENQOK===false){ staffDenied(); return }
+  if(MYOFF){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto;text-align:center"><div style="font-size:44px">⛔</div><h2 style="margin-top:4px">Access stopped</h2><p><b>${esc(cloudEmail)}</b> can no longer use the Deep Honda app.<br>The owner has stopped this login. / मालिक ने यह लॉगिन बंद कर दिया है।</p><button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
   if(!tabs.length){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto"><h2 style="margin-top:0">No access</h2><p><b>${esc(cloudEmail)}</b> has no work given in this app right now. Ask the owner.</p><button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
   if(!tabs.some(([k])=>k===staffTab)) staffTab=tabs[0][0];
   $('#nav').innerHTML=tabs.map(([k,v])=>`<button class="${k===staffTab?'on':''}" onclick="staffGo('${k}')">${v}</button>`).join('');
