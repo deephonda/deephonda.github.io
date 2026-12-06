@@ -3961,8 +3961,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=73;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-06T14:23';
+const APP_NO=74;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-06T14:32';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -4510,7 +4510,7 @@ function staffView(){
   setSync(); document.querySelectorAll('button[onclick="backupJSON()"]').forEach(b=>b.style.display='none');
   const tabs=[['fin','Finance'],['sale','New Sale'],['enq','Enquiries']].filter(([k])=>MYP?MYP[k]:(k==='enq'?ENQOK!==false:!FINERR));
   if(!MYP&&FINERR&&ENQOK===false){ staffDenied(); return }
-  if(MYOFF){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto;text-align:center"><div style="font-size:44px">⛔</div><h2 style="margin-top:4px">Access stopped</h2><p><b>${esc(cloudEmail)}</b> can no longer use the Deep Honda app.<br>The owner has stopped this login. / मालिक ने यह लॉगिन बंद कर दिया है।</p><button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
+  if(MYOFF){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto;text-align:center"><div style="font-size:44px">🔒</div><h2 style="margin-top:4px">Please logout and then login</h2><p class="muted">${esc(cloudEmail)}</p><button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
   if(!tabs.length){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto"><h2 style="margin-top:0">No access</h2><p><b>${esc(cloudEmail)}</b> has no work given in this app right now. Ask the owner.</p><button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
   if(!tabs.some(([k])=>k===staffTab)) staffTab=tabs[0][0];
   $('#nav').innerHTML=tabs.map(([k,v])=>`<button class="${k===staffTab?'on':''}" onclick="staffGo('${k}')">${v}</button>`).join('');
