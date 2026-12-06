@@ -910,7 +910,7 @@ function vDash(){
     <div class="row dbtns" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">
       <button class="btn dbtn" onclick="todaySummary()">📋 Today's report</button>
       <button class="btn dbtn" onclick="mrFrom=mrTo=mrM=mrF='';marginReport()">📈 Margin report</button>
-      <button class="btn dbtn" onclick="hsT='pos';hisab()">🤝 Partner hisab</button>
+      <button class="btn dbtn" onclick="hsT='pos';hisab()">🤝 Partner Settlement</button>
       <button class="btn dbtn" onclick="mrFrom=mrTo='';cfReport()">💵🏦 Cash vs Finance margin</button>
       <button class="btn dbtn" onclick="go('money')">🎛️ Control Room</button>
       <button class="btn dbtn" onclick="newSale()">🏍️ New sale</button>
@@ -2814,12 +2814,12 @@ function accCash(){
     <div class="stat red"><div class="k">Closing balance</div><div class="v">${rs(D.cb)}</div></div></div>
   <div class="card"><div class="row" style="margin-bottom:12px"><h2 class="grow" style="margin:0">${cbK==='cash'?'Cash Book':'Bank Book'}</h2>
     <select style="width:auto" onchange="cbK=this.value;render()"><option value="cash" ${cbK==='cash'?'selected':''}>Cash Book</option><option value="bank" ${cbK==='bank'?'selected':''}>Bank Book (Bank / UPI / Cheque)</option></select>
-    ${ledDates('render()')}<button class="btn sm" onclick="hsT='pos';hisab()">🤝 Partner hisab</button><button class="btn plain sm" onclick="dayPreset={type:'out'};go('day')">+ New entry</button><button class="btn plain sm" onclick="csv('cashbook')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('cashbook')">📄 PDF</button></div>
+    ${ledDates('render()')}<button class="btn sm" onclick="hsT='pos';hisab()">🤝 Partner Settlement</button><button class="btn plain sm" onclick="dayPreset={type:'out'};go('day')">+ New entry</button><button class="btn plain sm" onclick="csv('cashbook')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('cashbook')">📄 PDF</button></div>
     ${ledTable(D,true)}
     <p class="note">Shows only money that actually came into / went out of the ${cbK==='cash'?'cash box':'bank'}. Entries paid or kept by a partner personally, and old entries, are not included.</p></div>`;
 }
 
-// ===== 🤝 Partner hisab: sit with the partner and tally – who has how much cash, day-wise book, expenses, dealer payments, vehicle money =====
+// ===== 🤝 Partner Settlement: sit with the partner and tally – who has how much cash, day-wise book, expenses, dealer payments, vehicle money =====
 let hsAs='', hsFrom='', hsTo='', hsWho='', hsT='pos';
 const hsHolders=()=>{const ids=new Set(DB.daybook.filter(d=>d.by||d.head===H.hand&&d.pid).map(d=>d.by||d.pid)); return [...holders().filter(h=>!isStaffH(h.id)||ids.has(h.id)),...(ids.has(TBD)?[{id:TBD,name:TBD_L}]:[])]};
 function hsWhere(d){ if(d.fin) return 'fin'; if(d.by) return d.by; if(d.old) return 'old'; return d.mode==='Cash'?'box':'bank' }
@@ -2893,8 +2893,8 @@ function hisab(){
     <tfoot><tr class="tot"><td colspan="2">Total</td><td class="num">${rs(L.reduce((a,x)=>a+saleTotal(x.s),0))}</td>${W.map(k=>`<td class="num">${rs(L.reduce((a,x)=>a+(x.by[k]||0),0))}</td>`).join('')}${fin?`<td class="num">${rs(L.reduce((a,x)=>a+(x.by.fin||0),0))}</td>`:''}<td class="num">${rs(L.reduce((a,x)=>a+Math.max(0,x.due),0))}</td></tr></tfoot></table></div>
     <p class="note">For each vehicle: how much of its money went to the cash box, the bank, or which partner / staff member received it.</p>`;
   }
-  openDlg('🤝 Partner hisab – cash in hand & day-wise tally',`<div class="row" style="gap:6px;margin-bottom:12px;flex-wrap:wrap">${tab('pos','💵 Who has the money')}${tab('day','📅 Day-wise book')}${tab('exp','🧾 Expenses by head')}${tab('dealer','🏢 Paid to dealer')}${tab('veh','🏍️ Vehicle money')}</div>${body}`,
-    `<button class="btn plain" onclick="pdfExport('hisab')">📄 PDF (full hisab)</button><button class="btn plain" onclick="csv('hisab')">📊 Excel (day-wise)</button><button class="btn" onclick="dlg.close()">Close</button>`);
+  openDlg('🤝 Partner Settlement – cash in hand & day-wise reconciliation',`<div class="row" style="gap:6px;margin-bottom:12px;flex-wrap:wrap">${tab('pos','💵 Who has the money')}${tab('day','📅 Day-wise book')}${tab('exp','🧾 Expenses by head')}${tab('dealer','🏢 Paid to dealer')}${tab('veh','🏍️ Vehicle money')}</div>${body}`,
+    `<button class="btn plain" onclick="pdfExport('hisab')">📄 PDF (full settlement)</button><button class="btn plain" onclick="csv('hisab')">📊 Excel (day-wise)</button><button class="btn" onclick="dlg.close()">Close</button>`);
   dlg.style.maxWidth='1250px'; dlg.style.width='97vw'; dlg.addEventListener('close',()=>{dlg.style.maxWidth='';dlg.style.width=''},{once:true});
 }
 function vCash(){ $('#app').innerHTML='<div id="acc"></div>'; accCash() }
@@ -2937,7 +2937,7 @@ function pdfData(which){
     html+=pdfSec('3. Expenses & payments by head – who paid')+pdfTable(['Head',...W.map(nm),'Total'],xr.map(([h,r])=>[h,...W.map(k=>r[k]?rs(r[k]):''),rs(r.t)]),[['Total',...W.map(k=>rs(xr.reduce((a,[h,r])=>a+(r[k]||0),0))),rs(xr.reduce((a,[h,r])=>a+r.t,0))]],[...W.map((_,i)=>i+1),W.length+1]);
     const SM=hsSaleMoney(), SW=places.filter(k=>SM.some(x=>x.by[k]));
     html+=pdfSec('4. Vehicle money – who received it')+pdfTable(['Sale date','Customer','Vehicle','Sold for',...SW.map(nm),'Finance → dealer','Still due'],SM.map(x=>[fd(x.s.date),x.s.name||'',(x.s.model||'')+' '+(x.s.chassis||''),rs(saleTotal(x.s)),...SW.map(k=>x.by[k]?rs(x.by[k]):''),x.by.fin?rs(x.by.fin):'',x.due>0.5?rs(x.due):'']),null,[3,...SW.map((_,i)=>i+4),SW.length+4,SW.length+5]);
-    return {title:'Partner Hisab',sub:`Cash in hand as on ${fd(as)}: ${rs(cashWith+hold)}`,rows:[],html};
+    return {title:'Partner Settlement Report',sub:`Cash in hand as on ${fd(as)}: ${rs(cashWith+hold)}`,rows:[],html};
   }
   if(which==='cashfin'){
     const D=cfData(), sg=v=>(v<0?'−':'')+rs(Math.abs(v)), av=X=>X.k?sg(Math.round(X.m/X.k)):'—';
@@ -3865,8 +3865,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=67;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-06T08:56';
+const APP_NO=68;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-06T09:08';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
