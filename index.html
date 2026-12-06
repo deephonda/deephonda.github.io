@@ -2418,9 +2418,9 @@ In "what" write 3–8 plain words describing the document.`,KIND_SCHEMA(),'kind'
 }
 let AUTO_FILES=[];
 function photoMenu(){ if(STAFF) return;
-  const T=[['auto','🤖','Auto Detect','AI खुद पहचानेगी',''],['purchase_challan','📦','Purchase challan','नई गाड़ियाँ → Stock',''],['sale_bill','🏍️','Sale bill / register','बिकी गाड़ियाँ → Sales',''],
+  const T=[['purchase_challan','📦','Purchase challan','नई गाड़ियाँ → Stock',''],['sale_bill','🏍️','Sale bill / register','बिकी गाड़ियाँ → Sales',''],
     ['expense_bill','🧾','Bill / receipt / UPI','खर्च या पैसा → Day Book',''],['enquiry_list','📝','Enquiry list','ग्राहकों की लिस्ट → Enquiries',''],['call_notes','☎️','Call notes','आज की कॉल → Enquiries','']];
-  openDlg('📷 Photo से Entry',`<p class="muted" style="margin:0 0 12px">What is in this photo? Choose – or let the app detect it. <span style="white-space:nowrap">क्या है इस फ़ोटो में? चुनें — या Auto Detect करने दें।</span></p>
+  openDlg('📷 Photo से Entry',`<p class="muted" style="margin:0 0 12px">What is in this photo? Choose one. <span style="white-space:nowrap">क्या है इस फ़ोटो में? चुनें।</span></p>
     <div class="ptiles">${T.map(([k,ic,t,sub])=>`<label class="ptile${k==='auto'?' pauto':''}"><span class="pic">${ic}</span><b>${t}</b><span class="psub">${sub}</span>
       <input type="file" accept="image/*,.pdf,application/pdf" multiple class="hide" onchange="photoPick('${k}',[...this.files]);this.value=''"></label>`).join('')}</div>
     <p class="note" style="margin-top:10px">Tap a box → take a photo with the camera or choose from the gallery (many photos together are fine). You always get a check screen before anything is saved.</p>`,
@@ -4122,8 +4122,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=75;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-06T15:17';
+const APP_NO=76;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-06T22:10';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
