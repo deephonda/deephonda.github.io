@@ -471,7 +471,7 @@ function dealerCard(){
 // dealer ledger: every vehicle bought and every payment, date-wise, with running balance (+ = advance with dealer)
 function dealerLedger(){
   const sg=x=>x.fin||x.type!=='in'?num(x.amount):-num(x.amount), L=[];
-  DB.stock.filter(s=>s.status!=='returned').forEach(v=>{L.push({date:v.date||'',type:'Purchase',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,mm:num(v.mm),mmOk:!!v.mmOk,how:num(v.cost)?'':'⚠ no purchase price'});   // No. 98: margin money shown with each purchase
+  DB.stock.filter(s=>s.status!=='returned').forEach(v=>{L.push({date:v.date||'',type:'Purchase',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,mm:num(v.mm),mmOk:!!v.mmOk,chg:(c=>!num(v.cost)?'':c.t==='first'?'First':c.t==='same'?'Same':c.t==='up'?'▲ '+rs(c.d):c.t==='down'?'▼ '+rs(-c.d):'')(rateCmp(v.model,v.cost,v.date,v.id,num(v.created))),how:num(v.cost)?'':'⚠ no purchase price'});   // No. 98: margin money shown with each purchase
     if(num(v.mm)&&v.mmOk) L.push({date:mmDate(v),type:'Margin money',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:0,paid:num(v.mm),how:'Received / adjusted'})});
   dpAll().forEach(x=>{const v=sg(x), sl=x.fin&&DB.sales.find(q=>q.id===x.saleId);
     L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – sale #${sl?sl.inv:''} ${sl?sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
@@ -3093,7 +3093,7 @@ function csv(which){
     daybook:[['date','type','head','particulars','amount','mode','paidBy','partner','paidTo','paymentType','forMonth','vendor','bill','ref','challans','notInCash'],
       ()=>dayRows().map(r=>({...r,head:headOf(r),type:r.type==='in'?'Receipt':'Payment',paidBy:r.saleId?'':PB(r),partner:r.pid?pName(r.pid):'',paidTo:r.payee?epName(r.payee):'',paymentType:r.ptype||'',forMonth:mLabel(r.forMonth),notInCash:r.by||r.old?'Yes':''}))],
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
-    dealerLedger:[['date','type','part','ref','how','pur','mm','net','paid','bal'],()=>dealerLedger().map(r=>({...r,net:r.pur?r.pur-(r.mm||0):''}))],
+    dealerLedger:[['date','type','part','ref','how','pur','chg','mm','net','paid','bal'],()=>dealerLedger().map(r=>({...r,net:r.pur?r.pur-(r.mm||0):''}))],
     rates:[['model','effectiveFrom','effectiveTo','purchaseRate','vehicles','changeVsPrevious','remarks'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,effectiveFrom:r.from,effectiveTo:i===g.P.length-1?'Current':r.to,purchaseRate:r.rate,vehicles:r.n,changeVsPrevious:i?r.rate-g.P[i-1].rate:'',remarks:i?(r.rate>g.P[i-1].rate?'Increased':'Decreased'):'Opening rate'})),...(g.P.length>1?[{model:k,effectiveFrom:'',effectiveTo:'',purchaseRate:'',vehicles:'',changeVsPrevious:g.diff,remarks:'Net change: '+g.first.rate+' to '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,remarks:'Purchase rate not entered'}]:[])])],
     dealerhisab:[['date','challan','model','colour','chassis','engine','purchaseRate','marginMoney','net','soldTo','remarks'],()=>dhRows().map(v=>{const x=dhSold(v);return {date:v.date,challan:v.challan||'',model:v.model||'',colour:v.colour||'',chassis:v.chassis||'',engine:v.engine||'',purchaseRate:num(v.cost)||'',marginMoney:num(v.mm)||'',net:num(v.cost)?num(v.cost)-num(v.mm):'',soldTo:x?x.name:'',remarks:dhRemark(v)}})],
     salemoney:[['date','challan','customer','model','dealTotal','downPaymentCash','online','finance','financer','oldBike','balance','moneyWith'],()=>smRows().map(r=>({date:r.x.date,challan:r.x.schallan||'',customer:r.x.name,model:r.x.model,dealTotal:saleTotal(r.x),downPaymentCash:r.cash,online:r.onl,finance:num(r.x.finance)||'',financer:finName(r.x.financer),oldBike:num(r.x.exchangeValue)||'',balance:r.bal>0.5?Math.round(r.bal):'',moneyWith:Object.entries(r.w).map(([k,v])=>k+' '+Math.round(v)).join(' | ')}))],
@@ -3474,9 +3474,9 @@ function pdfData(which){
       [adv?'BALANCE – our money lying with dealer':'BALANCE – we have to pay dealer',rs(Math.abs(D.bal))]];
     return {brand:'hc',title:'Dealer account – '+(DB.settings.dealerName||'Dealer'),sub:'As on '+fd(today())+' · '+(adv?'Our money with dealer ':'To pay dealer ')+rs(Math.abs(D.bal)),
       pre:{head:['Summary','Amount'],num:[1],rows:pre},
-      head:['Date','Type','Particulars','Details','How paid','Purchase','Margin money','Net price','Paid','Balance'],num:[5,6,7,8,9],
-      rows:L.map(r=>[fd(r.date),r.type,r.part,r.ref,r.how,r.pur?rs(r.pur):'',r.mm?rs(r.mm)+(r.mmOk?' ✓':''):'',r.pur?rs(r.pur-(r.mm||0)):'',r.paid?sgn(r.paid):'',(r.bal>=0?'+ ':'− ')+rs(Math.abs(r.bal))]),
-      foot:[['','','','','Total',rs(D.A.purchase),rs(D.A.mmAll),rs(D.A.purchase-D.A.mmAll),rs(D.A.paid+D.A.mm),(D.bal<=0?'+ ':'− ')+rs(Math.abs(D.bal))]]};
+      head:['Date','Type','Particulars','Details','How paid','Purchase','Change vs last','Margin money','Net price','Paid','Balance'],num:[5,6,7,8,9,10],
+      rows:L.map(r=>[fd(r.date),r.type,r.part,r.ref,r.how,r.pur?rs(r.pur):'',r.chg||'',r.mm?rs(r.mm)+(r.mmOk?' ✓':''):'',r.pur?rs(r.pur-(r.mm||0)):'',r.paid?sgn(r.paid):'',(r.bal>=0?'+ ':'− ')+rs(Math.abs(r.bal))]),
+      foot:[['','','','','Total',rs(D.A.purchase),'',rs(D.A.mmAll),rs(D.A.purchase-D.A.mmAll),rs(D.A.paid+D.A.mm),(D.bal<=0?'+ ':'− ')+rs(Math.abs(D.bal))]]};
   }
   if(which==='dealerhisab'){
     const S=dhSum(), D=S.D, R=D.R, L=dhRows(), P=dhPays(), adv=D.bal<-0.5;
@@ -4405,10 +4405,10 @@ function makeReport(){
     const before=all.filter(r=>(r.date||'')<o.from), ob=before.length?before[before.length-1].bal:0, L=all.filter(r=>inR(r.date));
     const tp=L.reduce((a,r)=>a+r.pur,0), tpd=L.reduce((a,r)=>a+r.paid,0), cb=L.length?L[L.length-1].bal:ob, adv=D.bal<-0.5;
     h+=`<h2>🏢 Dealer ledger – ${esc(DB.settings.dealerName||'Dealer')} · ${fd(o.from)} to ${fd(o.to)}</h2>`
-      +T(['Date','Type','Particulars','Details','How paid','Purchase','Margin money','Net price','Paid','Balance'],
-        [[fd(o.from),'<b>Opening balance</b>','','','','','','','',`<b>${bl(ob)}</b>`],...L.map(r=>[fd(r.date),esc(r.type),esc(r.part),esc(r.ref),esc(r.how),r.pur?rs(r.pur):'',r.mm?rs(r.mm)+(r.mmOk?' ✓':''):'',r.pur?rs(r.pur-(r.mm||0)):'',r.paid?sgn(r.paid):'',bl(r.bal)]),
-         ['','<b>Total · closing</b>','','','',`<b>${rs(tp)}</b>`,`<b>${rs(L.reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${rs(tp-L.filter(r=>r.pur).reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${sgn(tpd)}</b>`,`<b>${bl(cb)}</b>`]],[5,6,7,8,9])
-      +`<p style="margin:2px 0 0;font-size:10px;color:#555">Margin money: scooter ₹2,000 · bike ₹1,500 per vehicle. Net price = purchase − margin money. ✓ = margin received / adjusted (counted in Paid & Balance on that date); without ✓ = still to come.</p>`
+      +T(['Date','Type','Particulars','Details','How paid','Purchase','Change vs last purchase','Margin money','Net price','Paid','Balance'],
+        [[fd(o.from),'<b>Opening balance</b>','','','','','','','','',`<b>${bl(ob)}</b>`],...L.map(r=>[fd(r.date),esc(r.type),esc(r.part),esc(r.ref),esc(r.how),r.pur?rs(r.pur):'',r.chg||'',r.mm?rs(r.mm)+(r.mmOk?' ✓':''):'',r.pur?rs(r.pur-(r.mm||0)):'',r.paid?sgn(r.paid):'',bl(r.bal)]),
+         ['','<b>Total · closing</b>','','','',`<b>${rs(tp)}</b>`,'',`<b>${rs(L.reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${rs(tp-L.filter(r=>r.pur).reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${sgn(tpd)}</b>`,`<b>${bl(cb)}</b>`]],[5,6,7,8,9,10])
+      +`<p style="margin:2px 0 0;font-size:10px;color:#555">Margin money: scooter ₹2,000 · bike ₹1,500 per vehicle. Change vs last purchase = this rate compared with the last purchase of the same model (▲ more, ▼ less). Net price = purchase − margin money. ✓ = margin received / adjusted (counted in Paid & Balance on that date); without ✓ = still to come.</p>`
       +`<p style="margin:4px 0 8px"><b>${adv?'Our money lying with dealer':Math.abs(D.bal)<0.5?'Account clear':'We have to pay dealer'}: ${rs(Math.abs(D.bal))}</b> (full account as on ${fd(today())})${D.A.mmPend>0.5?` · Margin money still to come: ${rs(D.A.mmPend)} on ${D.A.mmPendN} vehicles`:''}. + = our money with dealer, − = we owe dealer.</p>`;
   }catch(e){ h+='<p>Dealer ledger could not be made: '+esc(e.message)+'</p>' } }
   h+=`<div class="rc"><div class="sign"><div>Prepared by</div><div>For ${o.dealer?'Honda Chhachhrauli':esc(S.name)}</div></div></div></div>`;
@@ -4460,8 +4460,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=100;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T01:05';
+const APP_NO=101;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T01:15';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
