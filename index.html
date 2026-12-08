@@ -4366,8 +4366,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=83;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T19:11';
+const APP_NO=84;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T21:55';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -4454,7 +4454,7 @@ function cloudFirst(init){
     else { if(localHas()&&!wasCache){try{localStorage.setItem(PRE,JSON.stringify(DB))}catch(e){}} DB=cdb; syncedFromInit(); }
     for(const k in DEFAULTS) if(!(k in DB)) DB[k]=structuredClone(DEFAULTS[k]);
     try{localStorage.setItem(CPK,pid)}catch(e){}
-    cloudReady=true; cacheLocal(); cloudPush(); LOGON=true; logPrune(); setSync('ok'); render();
+    cloudReady=true; cacheLocal(); cloudPush(); LOGON=true; logPrune(); setSync('ok'); try{fix84()}catch(e){console.error(e)} render();
     setTimeout(()=>{try{if(!window.__NOSUM&&sessionStorage.getItem('tsum')!==today()&&!dlg.open){sessionStorage.setItem('tsum',today());todaySummary()}}catch(e){}},1500);
     if(choice==='cloud'&&localStorage.getItem(PRE)&&!wasCache&&localHas0) toast('This device’s old data has been kept aside (see Settings)');
   };
@@ -4742,9 +4742,12 @@ function finApply(){
     const lbl=dup?`⚠ Already sold in office (${dup.name}) – not added`:ss.length===1?`✓ In app: ${ss[0].name} · ${ss[0].model}`:ss.length>1?'TWO SALES HAVE THIS CHALLAN – office will check':'';
     if((e.m||'')!==lbl){ e.m=lbl; FB.F.updateDoc(finRef(e.id),{m:lbl}).catch(()=>{}) }
     if(ss.length!==1||dup) continue;
-    const s=ss[0], ver=JSON.stringify(STF.map(k=>e[k]??''));
+    const s=ss[0], ver=JSON.stringify(STF.map(k=>e[k]??'')), atS=e.at&&e.at.seconds||0;
     if(s.finSrc===ver&&s.finSrcId===e.id) continue;
     const mine=s.finSrcId===e.id;
+    // No. 84: a staff / slip entry is copied ONCE. It is copied again only when the employee saves that entry again
+    // (newer save time). The office's own later corrections are never overwritten by an old entry.
+    if(mine){ if(!atS) continue; if(!s.finAt){ s.finAt=atS; ch=true; continue } if(atS<=s.finAt) continue }
     // customer & price
     for(const k of ['rel','relName','phone','address']) if(txt(e[k])) s[k]=txt(e[k]);
     if(num(e.price)>0){ s.price=num(e.price); if(e.extra!=null) s.extra=num(e.extra); s.total=num(s.price)+num(s.extra) }
@@ -4779,11 +4782,35 @@ function finApply(){
     }
     // purchase challan on the vehicle
     const st=DB.stock.find(x=>x.id===s.stockId); if(st&&txt(e.pchallan)&&!txt(st.challan)) st.challan=txt(e.pchallan);
-    s.finSrc=ver; s.finSrcId=e.id; ch=true;
+    s.finSrc=ver; s.finSrcId=e.id; if(atS) s.finAt=atS; ch=true;
   }
   return ch;
 }
 let AUTO_N=0;
+
+/* No. 84: one-time repair of entries that were undone by old staff / slip entries (runs once, owner only) */
+function fix84(){
+  if(STAFF||READONLY||DB.settings.fix84) return;
+  const S=id=>DB.sales.find(x=>x.id===id), K=id=>DB.stock.find(x=>x.id===id); let n=0;
+  const fin=(sid,amt,date,setFin)=>{ const s=S(sid); if(!s) return; if(setFin) s.finance=amt;
+    Object.assign(s,{financeReceived:true,financeRecdAmt:amt,financeRecdDate:date}); delete s.financeBy;
+    let de=DB.daybook.find(x=>x.fin&&x.saleId===sid);
+    if(!de){ de={id:'fin_'+sid,created:Date.now(),type:'in',saleId:sid,fin:true,mode:'Bank'}; DB.daybook.push(de) }
+    Object.assign(de,{date,amount:amt,particulars:`Finance ${s.financer||''} – Sale #${s.inv} ${s.name}`}); n++ };
+  const was=(sid,v)=>{const s=S(sid); return s&&num(s.financeRecdAmt)===v};
+  if(was('mwt91o9i3gzc',82071)) fin('mwt91o9i3gzc',89071,'2026-10-28');      // Mangat Ram
+  if(was('mwt97ocqu2zg',97800)) fin('mwt97ocqu2zg',77800,'2026-11-12',1);    // Shivani
+  if(was('mwt97ocqbok2',86020)) fin('mwt97ocqbok2',86120,'2026-11-14');      // Asha
+  if(was('mwt97ocq9pmw',86620)) fin('mwt97ocq9pmw',91000,'2026-11-14');      // Seema Kaur
+  if(was('mwt97ocqgxex',62004)) fin('mwt97ocqgxex',62000,'2026-11-17');      // Sandeep Yadav
+  { const s=S('st_c_49'); if(s&&!s.financeReceived) fin('st_c_49',88800,'2026-12-05') }        // Jaswin sachdeva
+  { const s=S('mx7dyggs6fpc'); if(s&&!s.financeReceived) fin('mx7dyggs6fpc',80600,'2026-11-28') } // Sunita rani
+  { const s=S('mxeoa5apo7fq'); if(s&&!num(s.price)){ s.price=91500; s.total=91500+num(s.extra); n++ } } // Vishal Verma: price = cash received
+  { const k=K('mwt2gcz13ebw'); if(k&&k.chassis==='ME4J364HTD063508'){ k.chassis='ME4JK364HTD063508'; const s=S(k.saleId); if(s) s.chassis=k.chassis; n++ } }
+  { const k=K('mwt9mpnxi1w2'); if(k&&k.chassis==='ME4JK364HTWW210244'){ k.chassis='ME4JK364HTW210244'; n++ } }
+  { const k=K('mwt9mpnxcf06'); if(k&&k.model==='Activa 125CC'){ k.model='Activa 125 Disc'; n++ } }
+  DB.settings.fix84=1; save(); if(n) toast(`✓ ${n} old corrections put back (Update 84)`);
+}
 // Owner removes a staff entry (sale and/or finance) – it also disappears from the employee's app.
 function staffEntryDelete(eid,quiet){
   if(!quiet&&!confirm('Delete this staff entry? It will also disappear from the employee’s app. (A sale already in Sales is not deleted – cancel it there if needed.)')) return;
