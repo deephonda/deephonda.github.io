@@ -1706,7 +1706,7 @@ function salesTable(rows,summary){
     return `<details style="margin:0 0 14px" ${salesMW?'open':''} ontoggle="salesMW=this.open"><summary style="cursor:pointer;font-weight:600">Margin – model-wise (${L.length} models)</summary>
     <div class="tablewrap" style="margin-top:8px"><table class="nice"><thead><tr><th>Model</th><th class="num">Sold</th><th class="num">Total margin</th><th class="num">Average per vehicle</th><th class="num">Lowest</th><th class="num">Highest</th><th class="num">In loss</th><th class="num">Not known</th></tr></thead><tbody>
     ${L.map(([k,g])=>`<tr class="click" onclick="salesQ='${esc(k).replace(/'/g,'')}';vSales()" title="Show these sales"><td><b>${esc(k)}</b></td><td class="num">${g.n}</td><td class="num">${c(g.k?g.t:null)}</td><td class="num">${c(g.k?Math.round(g.t/g.k):null)}</td><td class="num">${c(g.min)}</td><td class="num">${c(g.max)}</td><td class="num">${g.loss?`<span class="pill due">${g.loss}</span>`:'0'}</td><td class="num">${g.n-g.k||''}</td></tr>`).join('')}</tbody></table></div></details>`})():'';
-  return cards+mw+`<div class="tablewrap"><table class="nice"><thead><tr><th>Sale Challan</th><th>Purch. Challan</th><th>Date</th><th>Customer</th><th>Vehicle</th><th class="num">Total</th><th class="num">Margin</th><th class="num">Finance</th><th class="num">Finance received</th><th class="num">Short / Excess</th><th>Old bike (exchange)</th><th class="num">From customer</th><th>Money with</th><th class="num">Due</th></tr></thead><tbody>
+  return cards+mw+`<div class="tablewrap"><table class="nice"><thead><tr><th>Sale Challan</th><th>Purch. Challan</th><th>Date</th><th>Customer</th><th>Vehicle</th><th class="num">Total</th><th class="num">Finance</th><th class="num">Finance received</th><th class="num">Short / Excess</th><th>Old bike (exchange)</th><th class="num">From customer</th><th>Money with</th><th class="num">Due</th></tr></thead><tbody>
   ${rows.map(s=>{const due=saleDue(s);return `<tr class="click" title="Click to open" onclick="if(!event.target.closest('button,a,select'))viewSale('${s.id}')">
     <td><b>${esc(s.schallan)||'<span class="muted">—</span>'}</b><div class="sub2">Rcpt #${s.inv}</div></td>
     <td>${(st=>st&&st.challan?esc(st.challan):`<span class="muted">—</span>`)(DB.stock.find(x=>x.id===s.stockId))}</td>
@@ -1714,7 +1714,7 @@ function salesTable(rows,summary){
     <td class="wrap"><b>${esc(s.name)}</b><div class="sub2">${esc(s.rel||'')} ${esc(s.relName||'')}${s.phone?' · '+esc(s.phone):''}</div></td>
     <td class="wrap">${esc(s.model)} <span class="muted">${esc(s.colour||'')}</span><div class="sub2 mono">${esc(s.chassis)}</div></td>
     <td class="num">${noPrice(s)?`<a href="#" class="fill" style="color:var(--red);font-weight:700" onclick="viewSale('${s.id}');return false" title="Price was never entered">⚠ not entered</a>`:`<b>${rs(s.total)}</b>`}</td>
-    <td class="num" style="${(m=>m!=null&&m<0?'background:#fdecec':m!=null&&m<lowM()?'background:#fffbea':'')(saleMargin(s))}">${marginCell(s)}</td>
+    
     <td class="num">${finCellN(s)}</td>
     <td class="num">${recCell(s)}</td>
     <td class="num">${diffCell(s)}</td>
@@ -1722,7 +1722,7 @@ function salesTable(rows,summary){
     <td class="num">${rs(saleReceived(s))}${num(s.exchangeValue)?`<div class="sub2">+ old bike ${rs(s.exchangeValue)}</div>`:''}</td>
     <td style="white-space:nowrap">${mwCell(s)}</td>
     <td class="num">${noPrice(s)?'<span class="pill due">price ?</span>':due>0.5?`<span class="pill due">${rs(due)}</span>`:'<span class="pill in">Paid</span>'}</td></tr>`}).join('')}</tbody>
-  <tfoot><tr class="tot"><td colspan="5">Total (${rows.length})</td><td class="num">${rs(sum(s=>num(s.total)))}</td><td class="num">${(t=>`<span class="amt ${t<0?'neg':'pos'}">${t<0?'− ':''}${rs(Math.abs(t))}</span>`)(sum(s=>saleMargin(s)||0))}</td><td class="num">${rs(sum(s=>num(s.finance)))}</td><td class="num">${rs(sum(s=>finRecd(s)))}</td>
+  <tfoot><tr class="tot"><td colspan="5">Total (${rows.length})</td><td class="num">${rs(sum(s=>num(s.total)))}</td><td class="num">${rs(sum(s=>num(s.finance)))}</td><td class="num">${rs(sum(s=>finRecd(s)))}</td>
     <td class="num">${Math.abs(tD)<0.5?'—':`<span class="amt ${tD<0?'neg':'pos'}">${tD<0?'− ':'+ '}${rs(Math.abs(tD))}</span>`}</td><td><b>${rs(sum(s=>num(s.exchangeValue)))}</b></td><td class="num">${rs(sum(s=>saleReceived(s)))}</td><td style="white-space:nowrap;font-size:12px">${(t=>Object.entries(t).filter(([,v])=>v>0.5).map(([k,v])=>`${esc(mwName(k))} ${rs(v)}`).join('<br>'))(rows.reduce((t,s)=>{for(const [k,v] of Object.entries(moneyWith(s))) t[k]=(t[k]||0)+v; return t},{}))}</td><td class="num">${rs(sum(s=>Math.max(0,saleDue(s))))}</td></tr></tfoot></table></div>`;
 }
 function vSales(){
@@ -4370,8 +4370,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=85;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T22:15';
+const APP_NO=86;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T22:25';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
