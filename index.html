@@ -1757,7 +1757,17 @@ function editSale(id){
   dlg.style.maxWidth='900px'; dlg.addEventListener('close',()=>dlg.style.maxWidth='',{once:true});
 }
 function saveEditSale(id){
-  const f=$('#fes'); if(!f.reportValidity()) return; const d=formData(f), s=DB.sales.find(x=>x.id===id), st=DB.stock.find(x=>x.id===s.stockId);
+  try{ saveEditSale2(id) }catch(er){ console.error(er); alert('⚠ NOT SAVED\n\n'+(er&&er.message||er)+'\n\nPlease send a screenshot of this message.') }
+}
+function saveEditSale2(id){
+  const f=$('#fes'); if(!f) return;
+  const bad=[...f.elements].find(e=>e.willValidate&&!e.checkValidity());
+  if(bad){ bad.scrollIntoView({block:'center'}); bad.focus(); alert('⚠ Not saved – please fill: '+((bad.closest('label')||{}).innerText||bad.name).split('\n')[0]); return }
+  const d=formData(f), s=DB.sales.find(x=>x.id===id); if(!s){alert('This sale was not found (maybe deleted on another device). Press Refresh and try again.');return}
+  const st=DB.stock.find(x=>x.id===s.stockId);
+  if(!num(d.price)){ const nw=$('#espNew'), na=nw?num(nw.querySelector('[name=namt]').value):0;
+    const got=saleReceived(s)+na+num(d.finance)+num(d.exchangeValue)+num(s.discount)-num(d.extra);
+    if(got>0.5&&confirm(`Vehicle price is empty (₹0).\n\nUse ${rs(got)} – the money received for this sale – as the vehicle price?\n\nOK = yes, fill ${rs(got)}\nCancel = save without price`)) d.price=String(got) }
   const ch=up(d.chassis), en=up(d.engine);
   const clash=DB.stock.find(x=>x.id!==s.stockId&&((ch&&x.chassis===ch)||(en&&x.engine===en)));
   if(clash&&!confirm(`Another vehicle in stock already has this ${clash.chassis===ch?'chassis':'engine'} number (${clash.model}). Save anyway?`)) return;
@@ -1781,7 +1791,7 @@ function saveEditSale(id){
   const nw=$('#espNew'), ng=n=>nw&&nw.querySelector(`[name=${n}]`);
   if(nw&&num(ng('namt').value)>0) addPayment(s,{date:ng('ndate').value||today(),amount:num(ng('namt').value),mode:ng('nmode').value,ref:txt(ng('nref').value),...(ng('nby')&&ng('nby').value?{by:ng('nby').value}:{})});
   const fe=DB.daybook.find(x=>x.fin&&x.saleId===id); if(fe) fe.particulars=`Finance ${s.financer||''} – Sale #${s.inv} ${s.name}`;
-  save(); render(); viewSale(id); toast('Sale updated');
+  save(); render(); viewSale(id); toast(num(s.price)?`✓ Saved – price ${rs(s.total)}`:'✓ Saved (price still not entered)');
 }
 function setSChallan(id){
   const s=DB.sales.find(x=>x.id===id); if(!s) return;
@@ -4303,8 +4313,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=80;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T18:29';
+const APP_NO=81;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T18:43';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
