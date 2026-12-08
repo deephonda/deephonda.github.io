@@ -27,7 +27,7 @@ header{background:var(--red);color:#fff;padding:12px 16px;display:flex;align-ite
 header h1{font-size:34px;margin:0;font-weight:800;letter-spacing:.5px;line-height:1.1;text-shadow:0 1px 2px rgba(0,0,0,.2)}@media(max-width:700px){header h1{font-size:26px}header>div:first-child{padding-left:4px!important}}
 header .sub{font-size:12px;opacity:.85}
 header .grow{flex:1}
-@media(min-width:1100px){header{position:relative;min-height:96px}header>div:first-child{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding-left:0!important;text-align:center;z-index:1;pointer-events:none}header>div:first-child *{pointer-events:auto}header h1{justify-content:center}}
+@media(min-width:1100px){header>div:first-child{flex:1 1 100%;padding-left:0!important;text-align:center}header h1{justify-content:center}}   /* No. 95: name in the middle on its own line; owner + buttons on the line below */
 .hact{display:flex;gap:6px;flex-wrap:nowrap;margin-left:auto}
 .hact .hb{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:9px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .hact .hb:hover{background:#fff;color:var(--red)}
@@ -522,6 +522,9 @@ function dhSum(){ const D=dealerBreak(), L=dhLive(), ok=L.filter(v=>num(v.mm)&&v
   return {D,n:L.length,mmT:D.A.mm,nmm:D.A.mmN,ok:D.A.mm,pend:D.A.mmPend,npend:D.A.mmPendN,nomm:L.filter(v=>!num(v.mm)).length,noCost:D.A.noCost} }
 const dhSold=v=>{const x=v.status==='sold'&&DB.sales.find(q=>q.id===v.saleId||q.stockId===v.id); return x?x:null};
 const dhPayBy=d=>d.fin?(txt((DB.sales.find(x=>x.id===d.saleId)||{}).financer)||'Finance company'):'';   // No. 88/89: partner name hidden
+// No. 96: Remarks column for each vehicle in dealer settlement (own note + margin status)
+const dhRemark=v=>[v.mmOk&&num(v.mm)?'Margin recd/adj. '+fd(mmDate(v)):'',txt(v.mmNote)].filter(Boolean).join(' · ');
+function dhNote(id,t){ const st=DB.stock.find(x=>x.id===id); if(!st) return; st.mmNote=txt(t); try{save()}catch(er){alert('⚠ NOT SAVED\n\n'+(er&&er.message||er));return} toast('✓ Remark saved') }
 function dhSet(id,k,v){
   const st=DB.stock.find(x=>x.id===id); if(!st){alert('This vehicle was not found. Press Refresh and try again.');return}
   if(k==='mmOk') st.mmOk=v?today():'';
@@ -593,13 +596,14 @@ function dealerHisab(){
      <label style="margin:0">On date<input type="date" id="dhRd" value="${today()}" style="width:auto"></label>
      <button class="btn sm" onclick="dhRecvAll()">Mark ${L.filter(v=>num(v.mm)&&!v.mmOk).length} vehicles in this list</button>
      <span class="sub2">or tick vehicles one by one below</span></div>`:''}
-   <div class="tablewrap" id="dhVeh" style="max-height:52vh"><table class="nice"><thead><tr><th>#</th><th>Purchase date</th><th>Challan</th><th>Model · colour</th><th>Chassis</th><th class="num">Purchase rate</th><th class="num">Margin money</th><th class="num">Net</th><th>Sold to</th><th>Received / adjusted</th><th></th></tr></thead><tbody>
+   <div class="tablewrap" id="dhVeh" style="max-height:52vh"><table class="nice"><thead><tr><th>#</th><th>Purchase date</th><th>Challan</th><th>Model · colour</th><th>Chassis</th><th class="num">Purchase rate</th><th class="num">Margin money</th><th class="num">Net</th><th>Sold to</th><th>Received / adjusted</th><th>Remarks</th><th></th></tr></thead><tbody>
    ${L.map((v,i)=>{const x=dhSold(v); return `<tr style="${!num(v.mm)?'background:#fffaf0':''}"><td class="sub2">${i+1}</td><td>${fd(v.date)}</td><td>${esc(v.challan||'—')}</td><td><b>${esc(v.model||'')}</b><div class="sub2">${esc(v.colour||'')}</div></td><td class="mono" style="font-size:12px">${esc(v.chassis||'')}</td>
      <td class="num">${inp(v,'cost',v.cost,'rate')}</td><td class="num">${inp(v,'mm',v.mm,'₹')}</td><td class="num">${num(v.cost)?rs(num(v.cost)-num(v.mm)):'—'}</td>
      <td>${x?`<a href="#" onclick="goEdit('viewSale','${x.id}','dealerHisab');return false">${esc(x.name)}</a><div class="sub2">${fd(x.date)}</div>`:'<span class="sub2">In stock</span>'}</td>
      <td>${num(v.mm)?`<label style="flex-direction:row;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--ink)"><input type="checkbox" style="width:22px;height:22px" ${v.mmOk?'checked':''} onchange="dhSet('${v.id}','mmOk',this.checked)">${v.mmOk?fd(v.mmOk):''}</label>`:'<span class="sub2">—</span>'}</td>
-     <td><button class="btn plain sm" onclick="goEdit('editStock','${v.id}','dealerHisab')">✎ Edit</button></td></tr>`}).join('')||'<tr><td colspan="11" class="muted">No vehicle for these filters.</td></tr>'}</tbody>
-   ${L.length?`<tfoot><tr class="tot"><td colspan="5">Total (${L.length} vehicles)</td><td class="num">${rs(tc)}</td><td class="num">${rs(tm)}</td><td class="num">${rs(tc-tm)}</td><td colspan="3"></td></tr></tfoot>`:''}</table></div>
+     <td><input value="${esc(v.mmNote||'')}" placeholder="remark" style="width:150px;min-height:34px" onchange="dhNote('${v.id}',this.value)"></td>
+     <td><button class="btn plain sm" onclick="goEdit('editStock','${v.id}','dealerHisab')">✎ Edit</button></td></tr>`}).join('')||'<tr><td colspan="12" class="muted">No vehicle for these filters.</td></tr>'}</tbody>
+   ${L.length?`<tfoot><tr class="tot"><td colspan="5">Total (${L.length} vehicles)</td><td class="num">${rs(tc)}</td><td class="num">${rs(tm)}</td><td class="num">${rs(tc-tm)}</td><td colspan="4"></td></tr></tfoot>`:''}</table></div>
 
    <h3 style="margin:16px 0 4px">2. Money paid to dealer <span class="sub2">(${P.length}) · tap a line to edit</span></h3>
    <div class="tablewrap" style="max-height:40vh"><table class="nice"><thead><tr><th>Date</th><th>Paid by</th><th>Mode</th><th>Particulars</th><th>UTR / Cheque</th><th class="num">Amount</th></tr></thead><tbody>
@@ -3054,7 +3058,7 @@ function csv(which){
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
     dealerLedger:[['date','type','part','ref','how','pur','paid','bal'],()=>dealerLedger()],
     rates:[['model','effectiveFrom','effectiveTo','purchaseRate','vehicles','changeVsPrevious','remarks'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,effectiveFrom:r.from,effectiveTo:i===g.P.length-1?'Current':r.to,purchaseRate:r.rate,vehicles:r.n,changeVsPrevious:i?r.rate-g.P[i-1].rate:'',remarks:i?(r.rate>g.P[i-1].rate?'Increased':'Decreased'):'Opening rate'})),...(g.P.length>1?[{model:k,effectiveFrom:'',effectiveTo:'',purchaseRate:'',vehicles:'',changeVsPrevious:g.diff,remarks:'Net change: '+g.first.rate+' to '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,remarks:'Purchase rate not entered'}]:[])])],
-    dealerhisab:[['date','challan','model','colour','chassis','engine','purchaseRate','marginMoney','net','soldTo','dealerAgreed'],()=>dhRows().map(v=>{const x=dhSold(v);return {date:v.date,challan:v.challan||'',model:v.model||'',colour:v.colour||'',chassis:v.chassis||'',engine:v.engine||'',purchaseRate:num(v.cost)||'',marginMoney:num(v.mm)||'',net:num(v.cost)?num(v.cost)-num(v.mm):'',soldTo:x?x.name:'',dealerAgreed:v.mmOk||''}})],
+    dealerhisab:[['date','challan','model','colour','chassis','engine','purchaseRate','marginMoney','net','soldTo','remarks'],()=>dhRows().map(v=>{const x=dhSold(v);return {date:v.date,challan:v.challan||'',model:v.model||'',colour:v.colour||'',chassis:v.chassis||'',engine:v.engine||'',purchaseRate:num(v.cost)||'',marginMoney:num(v.mm)||'',net:num(v.cost)?num(v.cost)-num(v.mm):'',soldTo:x?x.name:'',remarks:dhRemark(v)}})],
     salemoney:[['date','challan','customer','model','dealTotal','downPaymentCash','online','finance','financer','oldBike','balance','moneyWith'],()=>smRows().map(r=>({date:r.x.date,challan:r.x.schallan||'',customer:r.x.name,model:r.x.model,dealTotal:saleTotal(r.x),downPaymentCash:r.cash,online:r.onl,finance:num(r.x.finance)||'',financer:finName(r.x.financer),oldBike:num(r.x.exchangeValue)||'',balance:r.bal>0.5?Math.round(r.bal):'',moneyWith:Object.entries(r.w).map(([k,v])=>k+' '+Math.round(v)).join(' | ')}))],
     hisab:[['date','particulars','head','whoWhere','mode','in','out'],()=>hsDays().days.flatMap(g=>g.rows.map(d=>({date:d.date,particulars:(d.particulars||headOf(d))+(d.head===H.hand?' (from '+pName(d.pid)+')':''),head:headOf(d),whoWhere:hsName(hsWhere(d)),mode:d.mode||'',in:d.type==='in'?num(d.amount):'',out:d.type!=='in'?num(d.amount):''})))],
     cashfin:[['saleType','saleDate','saleChallan','customer','model','financer','boughtAt','soldAt','margin','marginPercent','status'],()=>{const D=cfData(); return [...D.C,...D.F].map(r=>({saleType:isFinS(r.x)?'Finance':'Cash',saleDate:r.x.date,saleChallan:r.x.schallan||'',customer:r.x.name,model:r.x.model,financer:r.x.financer||'',boughtAt:r.cost??'',soldAt:num(r.x.price)||'',margin:r.m==null?'':Math.round(r.m),marginPercent:r.pct==null?'':r.pct.toFixed(1),status:MR_ST[r.k][0]}))}],
@@ -3446,8 +3450,8 @@ function pdfData(which){
       ['Margin money – received / adjusted',rs(S.ok)],['Margin money – still to come',rs(S.pend)],['Vehicles without margin money',String(S.nomm)]];
     const per=dhFrom||dhTo?`${dhFrom?fd(dhFrom):'Start'} to ${fd(dhTo||today())}`:'All dates';
     const html=pdfSec('1. Final position (full account, as on '+fd(today())+')')+pdfTable(['Particulars','Amount'],sum,null,[1])
-      +pdfSec('2. Vehicles – purchase rate & margin money · '+per+(dhM?' · '+dhM:''))+pdfTable(['#','Date','Challan','Model','Colour','Chassis','Purchase rate','Margin money','Net','Sold to','Dealer agreed'],
-        L.map((v,i)=>{const x=dhSold(v);return [i+1,fd(v.date),v.challan||'',v.model||'',v.colour||'',v.chassis||'',num(v.cost)?rs(v.cost):'no rate',num(v.mm)?rs(v.mm):'—',num(v.cost)?rs(num(v.cost)-num(v.mm)):'',x?x.name:'In stock',v.mmOk?'Yes '+fd(v.mmOk):num(v.mm)?'Not yet':'']}),
+      +pdfSec('2. Vehicles – purchase rate & margin money · '+per+(dhM?' · '+dhM:''))+pdfTable(['#','Date','Challan','Model','Colour','Chassis','Purchase rate','Margin money','Net','Sold to','Remarks'],
+        L.map((v,i)=>{const x=dhSold(v);return [i+1,fd(v.date),v.challan||'',v.model||'',v.colour||'',v.chassis||'',num(v.cost)?rs(v.cost):'no rate',num(v.mm)?rs(v.mm):'—',num(v.cost)?rs(num(v.cost)-num(v.mm)):'',x?x.name:'In stock',dhRemark(v)]}),
         [['','','','','','Total',rs(tc),rs(tm),rs(tc-tm),'','']],[6,7,8])
       +pdfSec('3. Money paid to dealer · '+per)+pdfTable(['Date','Paid by','Mode','Particulars','UTR / Cheque','Amount'],P.map(d=>[fd(d.date),dhPayBy(d),d.fin?'Finance':d.mode||'Cash',d.particulars||headOf(d),d.ref||'',(d.type==='in'&&!d.fin?'− ':'')+rs(d.amount)]),[['','','','','Total',rs(pT)]],[5]);
     return {brand:'hc',title:'Dealer Settlement – '+(DB.settings.dealerName||'Dealer'),sub:(adv?'Our money with dealer ':Math.abs(D.bal)<0.5?'Account clear ':'To pay dealer ')+rs(Math.abs(D.bal))+' · as on '+fd(today()),html,rows:[]};
@@ -4419,8 +4423,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=94;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T00:05';
+const APP_NO=96;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T00:15';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
