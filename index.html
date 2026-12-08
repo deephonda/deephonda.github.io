@@ -513,7 +513,7 @@ function dhPays(){ return oldest(dpAll().filter(d=>(!dhFrom||(d.date||'')>=dhFro
 function dhSum(){ const D=dealerBreak(), L=dhLive(), ok=L.filter(v=>num(v.mm)&&v.mmOk).reduce((a,v)=>a+num(v.mm),0);
   return {D,n:L.length,mmT:D.A.mm,nmm:D.A.mmN,ok,pend:D.A.mm-ok,nomm:L.filter(v=>!num(v.mm)).length,noCost:D.A.noCost} }
 const dhSold=v=>{const x=v.status==='sold'&&DB.sales.find(q=>q.id===v.saleId||q.stockId===v.id); return x?x:null};
-const dhPayBy=d=>d.fin?(txt((DB.sales.find(x=>x.id===d.saleId)||{}).financer)||'Finance company'):d.by&&d.by!==TBD?pName(d.by):'Showroom';
+const dhPayBy=d=>d.fin?(txt((DB.sales.find(x=>x.id===d.saleId)||{}).financer)||'Finance company'):'';   // No. 88/89: partner name hidden
 function dhSet(id,k,v){
   const st=DB.stock.find(x=>x.id===id); if(!st){alert('This vehicle was not found. Press Refresh and try again.');return}
   if(k==='mmOk') st.mmOk=v?today():'';
@@ -4295,11 +4295,11 @@ function reportDlg(){
     <label>From<input type="date" name="from" value="${m}"></label><label>To<input type="date" name="to" value="${today()}"></label>
     <label class="span2">Quick<select onchange="const f=$('#frp'),t=today(),d=new Date();if(this.value==='m'){f.from.value=t.slice(0,8)+'01'}else if(this.value==='lm'){d.setDate(1);d.setMonth(d.getMonth()-1);const a=d.toISOString().slice(0,8)+'01';const e=new Date(d.getFullYear(),d.getMonth()+1,0);f.from.value=a;f.to.value=e.getFullYear()+'-'+String(e.getMonth()+1).padStart(2,'0')+'-'+String(e.getDate()).padStart(2,'0');return}else if(this.value==='t'){f.from.value=t}else if(this.value==='y'){f.from.value=(t.slice(5,7)>='04'?t.slice(0,4):String(+t.slice(0,4)-1))+'-04-01'}f.to.value=t"><option value="">— choose —</option><option value="t">Today</option><option value="m">This month</option><option value="lm">Last month</option><option value="y">This financial year</option></select></label>
     <p class="span2" style="margin:6px 0 0"><b>Include</b></p>
-    ${[['sum','Sales summary – model-wise',1],['list','Sales list (customer, vehicle, chassis, financer)',1],['fin','Finance – financer-wise, pending',1],['stock','Stock in hand – model & colour-wise',1],['stockl','Stock list with chassis no. & days in stock',1],['old','Exchange (old vehicles)',1],['enq','Enquiries',1],['money','Prices & amounts (turn off for the company)',0]].map(([k,l,on])=>`<label class="span2" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500"><input type="checkbox" name="${k}" ${on?'checked':''} style="width:auto"> ${l}</label>`).join('')}
+    ${[['sum','Sales summary – model-wise',1],['list','Sales list (customer, vehicle, chassis, financer)',1],['fin','Finance – financer-wise, pending',1],['stock','Stock in hand – model & colour-wise',1],['stockl','Stock list with chassis no. & days in stock',1],['old','Exchange (old vehicles)',1],['enq','Enquiries',1],['dealer','🤝 Dealer settlement – purchase, margin money, payments, final position',0],['money','Prices & amounts (turn off for the company)',0]].map(([k,l,on])=>`<label class="span2" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500"><input type="checkbox" name="${k}" ${on?'checked':''} style="width:auto"> ${l}</label>`).join('')}
   </form>`,`<button class="btn plain" onclick="dlg.close()">Cancel</button><button class="btn" onclick="makeReport()">Make report</button>`);
 }
 function makeReport(){
-  const f=$('#frp'), o={from:f.from.value,to:f.to.value}; ['sum','list','fin','stock','stockl','old','enq','money'].forEach(k=>o[k]=f[k].checked);
+  const f=$('#frp'), o={from:f.from.value,to:f.to.value}; ['sum','list','fin','stock','stockl','old','enq','money','dealer'].forEach(k=>o[k]=f[k].checked);
   if(!o.from||!o.to||o.from>o.to){alert('Choose valid dates.');return}
   const S=DB.settings, inR=d=>d&&d>=o.from&&d<=o.to, sales=DB.sales.filter(x=>inR(x.date)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||num(a.inv)-num(b.inv));
   const nwc=c=>/^(\d{2}-\d{2}-\d{4}|₹[\d,]+|\d+)$/.test(String(c).trim()), chc=c=>/^(?=.*[A-Z])[A-Z0-9]{9,}$/.test(String(c).trim());
@@ -4320,6 +4320,9 @@ function makeReport(){
   if(o.stockl&&inStock.length){ h+=`<h2>Stock list</h2>`+T(['#','Model','Colour','Chassis no','Engine no','Purchase challan','Received','Days in stock'],inStock.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map((x,i)=>[i+1,esc(x.model),esc(x.colour||''),esc(x.chassis||''),esc(x.engine||''),esc(x.challan||''),fd(x.date||''),age(x.date)]),[7]) }
   if(o.old){ const L=sales.filter(x=>num(x.exchangeValue)>0||txt(x.exchangeReg)); h+=`<h2>Exchange – old vehicles taken (${L.length})</h2>`+(L.length?T(['Date','Customer','New vehicle','Old vehicle','Old vehicle no',...(M?['Value']:[])],L.map(x=>[fd(x.date),esc(x.name),esc(x.model),esc(x.exchange||''),esc(x.exchangeReg||''),...(M?[rs(x.exchangeValue)]:[])]),M?[5]:[]):'<p>None in this period.</p>') }
   if(o.enq){ const L=DB.enquiries.filter(e=>inR(e.date)); h+=`<h2>Enquiries (${L.length})</h2>`+(L.length?T(['Status','Count'],grp(L,e=>e.status).map(([k,l])=>[esc(k),l.length]),[1])+T(['Model wanted','Enquiries'],grp(L,e=>e.model).map(([k,l])=>[esc(k),l.length]),[1]):'<p>No enquiries in this period.</p>') }
+  if(o.dealer){ const keep=[dhFrom,dhTo,dhM,dhF]; dhFrom=o.from; dhTo=o.to; dhM=''; dhF='';   // No. 89: dealer settlement inside the report
+    try{ const d=pdfData('dealerhisab'); h+=`<h2>🤝 ${esc(d.title)}</h2><p style="margin:0 0 6px">${esc(d.sub)}</p>`+d.html }catch(e){ h+='<p>Dealer settlement could not be made: '+esc(e.message)+'</p>' }
+    finally{ [dhFrom,dhTo,dhM,dhF]=keep } }
   h+=`<div class="rc"><div class="sign"><div>Prepared by</div><div>For ${esc(S.name)}</div></div></div></div>`;
   window.__rep={h,name:`Deep-Honda-Report-${fd(o.from)}-to-${fd(o.to)}.pdf`};
   openDlg('📊 Report ready',`<p style="margin-top:0">${fd(o.from)} to ${fd(o.to)} · ${sales.length} sales · ${inStock.length} in stock</p>
@@ -4370,8 +4373,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=88;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T23:10';
+const APP_NO=89;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T23:20';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
