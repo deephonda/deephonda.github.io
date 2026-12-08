@@ -3431,7 +3431,7 @@ function pdfData(which){
     const pre=[['💵 Cash',rs(Rr.cash)],['🏛️ Bank / UPI / cheque',rs(Rr.bank)],...Object.entries(Rr.part).map(([k,v])=>['🤝 Paid by '+k,rs(v)]),['🏦 Finance companies – direct to dealer',rs(D.finT)],
       ...Object.entries(Rr.fin).sort((a,b)=>b[1]-a[1]).map(([k,v])=>['      '+k,rs(v)]),...(Rr.back>0.5?[['↩ Dealer gave back','− '+rs(Rr.back)]]:[]),['TOTAL PAID TO DEALER',rs(D.A.paid)],[`🏍️ Vehicles purchased (${D.n})${D.A.noCost?` – ${D.A.noCost} without price`:''}`,rs(D.A.purchase)],...(D.A.mm?[[`🎁 Less: margin money from dealer (${D.A.mmN} vehicles)`,'− '+rs(D.A.mm)]]:[]),
       [adv?'BALANCE – our money lying with dealer':'BALANCE – we have to pay dealer',rs(Math.abs(D.bal))]];
-    return {title:'Dealer account – '+(DB.settings.dealerName||'Dealer'),sub:'As on '+fd(today())+' · '+(adv?'Our money with dealer ':'To pay dealer ')+rs(Math.abs(D.bal)),num:[5,6,7],
+    return {brand:'hc',title:'Dealer account – '+(DB.settings.dealerName||'Dealer'),sub:'As on '+fd(today())+' · '+(adv?'Our money with dealer ':'To pay dealer ')+rs(Math.abs(D.bal)),num:[5,6,7],
       pre:{head:['Summary','Amount'],num:[1],rows:pre},
       head:['Date','Type','Particulars','Details','How paid','Purchase','Paid','Balance'],
       rows:L.map(r=>[fd(r.date),r.type,r.part,r.ref,r.how,r.pur?rs(r.pur):'',r.paid?sgn(r.paid):'',(r.bal>=0?'+ ':'− ')+rs(Math.abs(r.bal))]),
@@ -3450,7 +3450,7 @@ function pdfData(which){
         L.map((v,i)=>{const x=dhSold(v);return [i+1,fd(v.date),v.challan||'',v.model||'',v.colour||'',v.chassis||'',num(v.cost)?rs(v.cost):'no rate',num(v.mm)?rs(v.mm):'—',num(v.cost)?rs(num(v.cost)-num(v.mm)):'',x?x.name:'In stock',v.mmOk?'Yes '+fd(v.mmOk):num(v.mm)?'Not yet':'']}),
         [['','','','','','Total',rs(tc),rs(tm),rs(tc-tm),'','']],[6,7,8])
       +pdfSec('3. Money paid to dealer · '+per)+pdfTable(['Date','Paid by','Mode','Particulars','UTR / Cheque','Amount'],P.map(d=>[fd(d.date),dhPayBy(d),d.fin?'Finance':d.mode||'Cash',d.particulars||headOf(d),d.ref||'',(d.type==='in'&&!d.fin?'− ':'')+rs(d.amount)]),[['','','','','Total',rs(pT)]],[5]);
-    return {title:'Dealer Settlement – '+(DB.settings.dealerName||'Dealer'),sub:(adv?'Our money with dealer ':Math.abs(D.bal)<0.5?'Account clear ':'To pay dealer ')+rs(Math.abs(D.bal))+' · as on '+fd(today()),html,rows:[]};
+    return {brand:'hc',title:'Dealer Settlement – '+(DB.settings.dealerName||'Dealer'),sub:(adv?'Our money with dealer ':Math.abs(D.bal)<0.5?'Account clear ':'To pay dealer ')+rs(Math.abs(D.bal))+' · as on '+fd(today()),html,rows:[]};
   }
   if(which==='salemoney'){
     const L=smRows(), S=smSum(L);
@@ -3670,6 +3670,11 @@ async function pdfMake(el,title){
   return pdf.output('blob') }
 function pdfSec(t){return `<div style="font-size:12px;font-weight:700;color:#7a0000;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid #e6d6d6">${esc(t)}</div>`}
 function pdfHead(D){ const S=DB.settings, now=new Date().toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  if(D.brand==='hc') return `<table style="width:100%;border-collapse:collapse;margin-bottom:4px;font-size:inherit"><tr>
+    <td style="border:0;padding:0 4px;vertical-align:middle"><div style="font-size:22px;font-weight:800;color:#b30000;letter-spacing:.3px">Honda Chhachhrauli</div></td>
+    <td style="border:0;padding:0 4px;text-align:right;vertical-align:middle"><div style="font-size:16px;font-weight:800;color:#111;text-transform:uppercase;letter-spacing:.6px">${esc(D.title)}</div>
+      <div style="font-size:10px;color:#333;margin-top:2px">${esc(D.sub||'')}</div><div style="font-size:9px;color:#777;margin-top:2px">Generated on ${esc(now)}</div></td></tr></table>
+    <div style="height:3px;background:linear-gradient(90deg,#b30000,#7a0000);margin-bottom:8px"></div>`;   // No. 94: dealer ledger & settlement – only "Honda Chhachhrauli"
   return `<table style="width:100%;border-collapse:collapse;margin-bottom:4px;font-size:inherit"><tr>
     <td style="border:0;padding:0 4px;width:52px;vertical-align:middle"><div style="width:44px;height:44px;border-radius:9px;background:#b30000;color:#fff;font-weight:800;font-size:18px;text-align:center;line-height:44px;letter-spacing:.5px">${esc((S.name||'DH').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase())}</div></td>
     <td style="border:0;padding:0 4px;vertical-align:middle"><div style="font-size:20px;font-weight:800;color:#b30000;letter-spacing:.3px">${esc(S.name)}</div>
@@ -4329,7 +4334,7 @@ function reportDlg(){
     <label>From<input type="date" name="from" value="${m}"></label><label>To<input type="date" name="to" value="${today()}"></label>
     <label class="span2">Quick<select onchange="const f=$('#frp'),t=today(),d=new Date();if(this.value==='m'){f.from.value=t.slice(0,8)+'01'}else if(this.value==='lm'){d.setDate(1);d.setMonth(d.getMonth()-1);const a=d.toISOString().slice(0,8)+'01';const e=new Date(d.getFullYear(),d.getMonth()+1,0);f.from.value=a;f.to.value=e.getFullYear()+'-'+String(e.getMonth()+1).padStart(2,'0')+'-'+String(e.getDate()).padStart(2,'0');return}else if(this.value==='t'){f.from.value=t}else if(this.value==='y'){f.from.value=(t.slice(5,7)>='04'?t.slice(0,4):String(+t.slice(0,4)-1))+'-04-01'}f.to.value=t"><option value="">— choose —</option><option value="t">Today</option><option value="m">This month</option><option value="lm">Last month</option><option value="y">This financial year</option></select></label>
     <p class="span2" style="margin:6px 0 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>Include</b><label style="flex-direction:row;align-items:center;gap:8px;margin:0;color:var(--red);font-size:14px;font-weight:700;cursor:pointer"><input type="checkbox" id="rpAll" style="width:auto" onchange="document.querySelectorAll('#frp input[type=checkbox]:not(#rpAll)').forEach(c=>c.checked=this.checked)"> Select all</label></p>
-    ${[['sum','Sales summary – model-wise',1],['list','Sales list (customer, vehicle, chassis, financer)',1],['fin','Finance – financer-wise, pending',1],['stock','Stock in hand – model & colour-wise',1],['stockl','Stock list with chassis no. & days in stock',1],['old','Exchange (old vehicles)',1],['enq','Enquiries',1],['dealer','🤝 Dealer settlement – purchase, margin money, payments, final position',0],['money','Prices & amounts (turn off for the company)',0]].map(([k,l,on])=>`<label class="span2" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500"><input type="checkbox" name="${k}" ${on?'checked':''} style="width:auto"> ${l}</label>`).join('')}
+    ${[['sum','Sales summary – model-wise',1],['list','Sales list (customer, vehicle, chassis, financer)',1],['fin','Finance – financer-wise, pending',1],['stock','Stock in hand – model & colour-wise',1],['stockl','Stock list with chassis no. & days in stock',1],['old','Exchange (old vehicles)',1],['enq','Enquiries',1],['dealer','🏢 Dealer ledger – purchases, payments, margin money, balance (report then shows only “Honda Chhachhrauli”)',0],['money','Prices & amounts (turn off for the company)',0]].map(([k,l,on])=>`<label class="span2" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500"><input type="checkbox" name="${k}" ${on?'checked':''} style="width:auto"> ${l}</label>`).join('')}
   </form>`,`<button class="btn plain" onclick="dlg.close()">Cancel</button><button class="btn" onclick="makeReport()">Make report</button>`);
 }
 function makeReport(){
@@ -4341,7 +4346,7 @@ function makeReport(){
   const grp=(L,kf)=>{const G={}; L.forEach(x=>{const k=kf(x)||'—'; (G[k]=G[k]||[]).push(x)}); return Object.entries(G).sort((a,b)=>b[1].length-a[1].length)};
   const age=d=>d?Math.max(0,Math.round((new Date(today())-new Date(d))/864e5)):'';
   const inStock=DB.stock.filter(isIn), fin=sales.filter(x=>num(x.finance)>0), M=o.money;
-  let h=`<div class="rp"><div class="rc">${pdfHead({title:'Showroom Report',sub:'Period: '+fd(o.from)+' to '+fd(o.to)})}</div>
+  let h=`<div class="rp"><div class="rc">${pdfHead({brand:o.dealer?'hc':'',title:'Showroom Report',sub:'Period: '+fd(o.from)+' to '+fd(o.to)})}</div>
     <div class="kp"><div>Vehicles sold<b>${sales.length}</b></div><div>On finance<b>${fin.length}</b></div><div>Cash sales<b>${sales.length-fin.length}</b></div><div>In stock today<b>${inStock.length}</b></div>
     <div>Old vehicles taken<b>${sales.filter(x=>num(x.exchangeValue)>0||txt(x.exchangeReg)).length}</b></div><div>Enquiries<b>${DB.enquiries.filter(e=>inR(e.date)).length}</b></div>${M?`<div>Sales value<b>${rs(sales.reduce((a,x)=>a+num(x.total),0))}</b></div>`:''}</div>`;
   if(o.sum){ const G=grp(sales,x=>x.model); h+=`<h2>Sales – model-wise</h2>`+(G.length?T(['Model','Sold','On finance','Cash',...(M?['Sales value']:[])],G.map(([k,L])=>[esc(k),L.length,L.filter(x=>num(x.finance)>0).length,L.filter(x=>!num(x.finance)).length,...(M?[rs(L.reduce((a,x)=>a+num(x.total),0))]:[])]).concat([['<b>Total</b>',`<b>${sales.length}</b>`,`<b>${fin.length}</b>`,`<b>${sales.length-fin.length}</b>`,...(M?[`<b>${rs(sales.reduce((a,x)=>a+num(x.total),0))}</b>`]:[])]]),[1,2,3,4]):'<p>No sales in this period.</p>') }
@@ -4354,10 +4359,17 @@ function makeReport(){
   if(o.stockl&&inStock.length){ h+=`<h2>Stock list</h2>`+T(['#','Model','Colour','Chassis no','Engine no','Purchase challan','Received','Days in stock'],inStock.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map((x,i)=>[i+1,esc(x.model),esc(x.colour||''),esc(x.chassis||''),esc(x.engine||''),esc(x.challan||''),fd(x.date||''),age(x.date)]),[7]) }
   if(o.old){ const L=sales.filter(x=>num(x.exchangeValue)>0||txt(x.exchangeReg)); h+=`<h2>Exchange – old vehicles taken (${L.length})</h2>`+(L.length?T(['Date','Customer','New vehicle','Old vehicle','Old vehicle no',...(M?['Value']:[])],L.map(x=>[fd(x.date),esc(x.name),esc(x.model),esc(x.exchange||''),esc(x.exchangeReg||''),...(M?[rs(x.exchangeValue)]:[])]),M?[5]:[]):'<p>None in this period.</p>') }
   if(o.enq){ const L=DB.enquiries.filter(e=>inR(e.date)); h+=`<h2>Enquiries (${L.length})</h2>`+(L.length?T(['Status','Count'],grp(L,e=>e.status).map(([k,l])=>[esc(k),l.length]),[1])+T(['Model wanted','Enquiries'],grp(L,e=>e.model).map(([k,l])=>[esc(k),l.length]),[1]):'<p>No enquiries in this period.</p>') }
-  if(o.dealer){ const keep=[dhFrom,dhTo,dhM,dhF]; dhFrom=o.from; dhTo=o.to; dhM=''; dhF='';   // No. 89: dealer settlement inside the report
-    try{ const d=pdfData('dealerhisab'); h+=`<h2>🤝 ${esc(d.title)}</h2><p style="margin:0 0 6px">${esc(d.sub)}</p>`+d.html }catch(e){ h+='<p>Dealer settlement could not be made: '+esc(e.message)+'</p>' }
-    finally{ [dhFrom,dhTo,dhM,dhF]=keep } }
-  h+=`<div class="rc"><div class="sign"><div>Prepared by</div><div>For ${esc(S.name)}</div></div></div></div>`;
+  if(o.dealer){ try{   // No. 94: dealer ledger for the report period (same as the Dealer ledger report)
+    const D=dealerBreak(), all=dealerLedger(), sgn=v=>(v<0?'− ':'')+rs(Math.abs(v)), bl=v=>(v>=0?'+ ':'− ')+rs(Math.abs(v));
+    const before=all.filter(r=>(r.date||'')<o.from), ob=before.length?before[before.length-1].bal:0, L=all.filter(r=>inR(r.date));
+    const tp=L.reduce((a,r)=>a+r.pur,0), tpd=L.reduce((a,r)=>a+r.paid,0), cb=L.length?L[L.length-1].bal:ob, adv=D.bal<-0.5;
+    h+=`<h2>🏢 Dealer ledger – ${esc(DB.settings.dealerName||'Dealer')} · ${fd(o.from)} to ${fd(o.to)}</h2>`
+      +T(['Date','Type','Particulars','Details','How paid','Purchase','Paid','Balance'],
+        [[fd(o.from),'<b>Opening balance</b>','','','','','',`<b>${bl(ob)}</b>`],...L.map(r=>[fd(r.date),esc(r.type),esc(r.part),esc(r.ref),esc(r.how),r.pur?rs(r.pur):'',r.paid?sgn(r.paid):'',bl(r.bal)]),
+         ['','<b>Total · closing</b>','','','',`<b>${rs(tp)}</b>`,`<b>${sgn(tpd)}</b>`,`<b>${bl(cb)}</b>`]],[5,6,7])
+      +`<p style="margin:4px 0 8px"><b>${adv?'Our money lying with dealer':Math.abs(D.bal)<0.5?'Account clear':'We have to pay dealer'}: ${rs(Math.abs(D.bal))}</b> (full account as on ${fd(today())})${D.A.mmPend>0.5?` · Margin money still to come: ${rs(D.A.mmPend)} on ${D.A.mmPendN} vehicles`:''}. + = our money with dealer, − = we owe dealer.</p>`;
+  }catch(e){ h+='<p>Dealer ledger could not be made: '+esc(e.message)+'</p>' } }
+  h+=`<div class="rc"><div class="sign"><div>Prepared by</div><div>For ${o.dealer?'Honda Chhachhrauli':esc(S.name)}</div></div></div></div>`;
   window.__rep={h,name:`Deep-Honda-Report-${fd(o.from)}-to-${fd(o.to)}.pdf`};
   openDlg('📊 Report ready',`<p style="margin-top:0">${fd(o.from)} to ${fd(o.to)} · ${sales.length} sales · ${inStock.length} in stock</p>
     <p class="note"><b>⬇ Download PDF</b> saves the report as a PDF file (Mac: in the <b>Downloads</b> folder · iPhone: choose “Save to Files” or WhatsApp).<br><b>🖨 Print</b> sends it to a printer.</p>
@@ -4407,8 +4419,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=93;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T23:59';
+const APP_NO=94;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T00:05';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
