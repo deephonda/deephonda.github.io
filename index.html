@@ -424,7 +424,7 @@ function dealerBreak(){
   dpAll().forEach(x=>{ const v=sg(x);
     if(x.fin){const sl=DB.sales.find(q=>q.id===x.saleId), k=txt(sl&&sl.financer)||'Finance (financer not set)'; R.fin[k]=(R.fin[k]||0)+v; return}
     if(v<0){R.back+=-v; return}                       // money the dealer gave back to us
-    if(x.by&&x.by!==TBD){const nm=(holders().find(h=>h.id===x.by)||{}).name||x.by; R.part[nm]=(R.part[nm]||0)+v; return}
+    // No. 88: who paid the dealer (partner) is not shown – partner payments count as Cash / Bank by mode
     if(String(x.mode||'Cash')==='Cash') R.cash+=v; else R.bank+=v; });
   const finT=Object.values(R.fin).reduce((a,v)=>a+v,0), partT=Object.values(R.part).reduce((a,v)=>a+v,0);
   return {A,n:live.length,R,finT,partT,bal:A.purchase-A.mm-A.paid};
@@ -437,7 +437,7 @@ function dealerCard(){
     <div style="text-align:right"><div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase">${adv?'Our money lying with dealer':Math.abs(D.bal)<0.5?'Account clear':'We still have to pay dealer'}</div><div style="font-size:30px;font-weight:800;line-height:1.1;color:${adv?'#0f766e':Math.abs(D.bal)<0.5?'#1e7b34':'var(--red)'}">${rs(Math.abs(D.bal))}</div></div></div>
    <div class="dgrid" style="margin:12px 0 0">
     <div><div class="muted" style="font-weight:700;font-size:12px;text-transform:uppercase;margin-bottom:4px">⬆ Money that reached the dealer</div>
-      ${ln('💵 Cash (from showroom)',R.cash)}${ln('🏛️ Bank / UPI / cheque (from showroom)',R.bank)}
+      ${ln('💵 Cash',R.cash)}${ln('🏛️ Bank / UPI / cheque',R.bank)}
       ${Object.entries(R.part).map(([k,v])=>ln('🤝 Paid by '+esc(k),v,'from his own pocket')).join('')}
       ${ln('🏦 Finance companies – paid direct to dealer',D.finT,'',1)}
       ${Object.entries(R.fin).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="row" style="justify-content:space-between;padding:4px 2px 4px 26px;border-bottom:1px dashed #e5e5e5;font-size:13.5px"><span>${esc(k)}</span><span>${rs(v)}</span></div>`).join('')}
@@ -457,7 +457,7 @@ function dealerLedger(){
     if(num(v.mm)) L.push({date:v.date||'',type:'Margin money',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:0,paid:num(v.mm),how:v.mmOk?'Dealer agreed':'Credit from dealer'})});
   dpAll().forEach(x=>{const v=sg(x), sl=x.fin&&DB.sales.find(q=>q.id===x.saleId);
     L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – sale #${sl?sl.inv:''} ${sl?sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
-      how:x.fin?'Finance company':x.by&&x.by!==TBD?'Paid by '+((holders().find(h=>h.id===x.by)||{}).name||x.by):(x.mode||'Cash'),pur:0,paid:v})});
+      how:x.fin?'Finance company':(x.mode||'Cash'),pur:0,paid:v})});
   L.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.type==='Purchase'?-1:1)); let bal=0; L.forEach(r=>{bal+=r.paid-r.pur; r.bal=bal}); return L;
 }
 // ===== Purchase rates: every vehicle bought from the dealer, date-wise, with its rate; model-wise rate history =====
@@ -3243,7 +3243,7 @@ function ledData(l,from,to){
   return {ob,rows,cb:bal,dr:rows.reduce((a,r)=>a+r.dr,0),cr:rows.reduce((a,r)=>a+r.cr,0)};
 }
 const drcr=v=>Math.abs(v)<0.5?'₹0':rs(Math.abs(v))+(v>0?' Dr':' Cr');
-const ledText=d=>[d.particulars,dayDesc(d),d.by?(d.type==='in'?'kept by ':'paid by ')+pName(d.by):'',d.old?'old entry':''].filter(Boolean).join(' · ');
+const ledText=d=>[d.particulars,dayDesc(d),d.by&&!(headOf(d)===H.dealer&&d.type==='out')?(d.type==='in'?'kept by ':'paid by ')+pName(d.by):'',d.old?'old entry':''].filter(Boolean).join(' · ');
 const ledDates=(fn)=>`<label style="flex-direction:row;align-items:center">From <input type="date" value="${ledFrom}" onchange="ledFrom=this.value;${fn}" style="width:auto"></label>
     <label style="flex-direction:row;align-items:center">To <input type="date" value="${ledTo}" onchange="ledTo=this.value;${fn}" style="width:auto"></label>`;
 function accLedger(){
@@ -3394,7 +3394,7 @@ function pdfData(which){
   }
   if(which==='dealer'){
     const D=dealerBreak(), Rr=D.R, L=dealerLedger(), adv=D.bal<-0.5, sgn=v=>(v<0?'− ':'')+rs(Math.abs(v));
-    const pre=[['💵 Cash (from showroom)',rs(Rr.cash)],['🏛️ Bank / UPI / cheque',rs(Rr.bank)],...Object.entries(Rr.part).map(([k,v])=>['🤝 Paid by '+k,rs(v)]),['🏦 Finance companies – direct to dealer',rs(D.finT)],
+    const pre=[['💵 Cash',rs(Rr.cash)],['🏛️ Bank / UPI / cheque',rs(Rr.bank)],...Object.entries(Rr.part).map(([k,v])=>['🤝 Paid by '+k,rs(v)]),['🏦 Finance companies – direct to dealer',rs(D.finT)],
       ...Object.entries(Rr.fin).sort((a,b)=>b[1]-a[1]).map(([k,v])=>['      '+k,rs(v)]),...(Rr.back>0.5?[['↩ Dealer gave back','− '+rs(Rr.back)]]:[]),['TOTAL PAID TO DEALER',rs(D.A.paid)],[`🏍️ Vehicles purchased (${D.n})${D.A.noCost?` – ${D.A.noCost} without price`:''}`,rs(D.A.purchase)],...(D.A.mm?[[`🎁 Less: margin money from dealer (${D.A.mmN} vehicles)`,'− '+rs(D.A.mm)]]:[]),
       [adv?'BALANCE – our money lying with dealer':'BALANCE – we have to pay dealer',rs(Math.abs(D.bal))]];
     return {title:'Dealer account – '+(DB.settings.dealerName||'Dealer'),sub:'As on '+fd(today())+' · '+(adv?'Our money with dealer ':'To pay dealer ')+rs(Math.abs(D.bal)),num:[5,6,7],
@@ -3520,7 +3520,7 @@ function pdfData(which){
     rows.forEach(d=>{const a=num(d.amount); if(d.type==='in'){tin+=a;if(d.mode==='Cash'&&inCash(d))cin+=a}else{tout+=a;if(d.mode==='Cash'&&inCash(d))cout+=a}});
     return {title:'Day Book',sub:`${fd(dayFrom)} to ${fd(dayTo)} · Opening cash ${rs(ob.cash)} · Closing cash ${rs(ob.cash+cin-cout)}`,num:[4,5],
       head:['Date','Head','Remarks','Mode','Receipt','Payment'],
-      rows:rows.map(d=>[fd(d.date),headOf(d),[d.particulars,dayDesc(d),d.by?(d.type==='in'?'kept by ':'paid by ')+pName(d.by):d.old?'old entry':''].filter(Boolean).join(' · '),d.mode,d.type==='in'?rs(d.amount):'',d.type==='out'?rs(d.amount):'']),
+      rows:rows.map(d=>[fd(d.date),headOf(d),[d.particulars,dayDesc(d),d.by&&!(headOf(d)===H.dealer&&d.type==='out')?(d.type==='in'?'kept by ':'paid by ')+pName(d.by):d.old?'old entry':''].filter(Boolean).join(' · '),d.mode,d.type==='in'?rs(d.amount):'',d.type==='out'?rs(d.amount):'']),
       foot:[['','','Total','',rs(tin),rs(tout)]]};
   }
   if(which==='enquiries'){
@@ -4370,8 +4370,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=86;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T22:25';
+const APP_NO=88;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T23:10';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
