@@ -177,6 +177,7 @@ label.btn,.btn{max-width:100%;white-space:normal}
 .prtk input{width:22px;height:22px;margin-top:2px}.prbody{flex:1;min-width:0}.prl{margin-top:3px;font-size:14px;overflow-wrap:anywhere}
 .prst{border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
 .prapp{margin-top:14px;border:1px dashed #d6c7c7;border-radius:12px;padding:10px 12px;background:#fcfaf9;font-size:13.5px;overflow-wrap:anywhere}.prapp .k{font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#7a0000;margin-bottom:3px}
+table.svt{width:100%;table-layout:fixed}table.svt td:first-child{width:32%}table.svt td{overflow-wrap:anywhere}@media(max-width:700px){table.svt td:first-child{width:28%}}
 dialog.prfull[open]{width:100vw!important;max-width:100vw!important;height:100vh;height:100dvh;max-height:100dvh!important;margin:0;border-radius:0}
 @media(max-width:700px){.pri{flex-wrap:wrap}.pri>.btn{margin-left:32px}}
 .ptiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -365,6 +366,14 @@ const dl=(id,arr)=>`<datalist id="${id}">${arr.map(x=>`<option value="${esc(x)}"
 const saleDue=s=>num(s.total)-num(s.finance)-num(s.exchangeValue)-num(s.discount)-(s.payments||[]).reduce((a,p)=>a+num(p.amount),0);
 const saleTotal=s=>num(s.total)||num(s.price)+num(s.extra);
 const saleReceived=s=>(s.payments||[]).reduce((a,p)=>a+num(p.amount),0);
+const noPrice=s=>!num(s.price)&&!num(s.total);
+const saleGot=s=>saleReceived(s)+num(s.finance)+num(s.exchangeValue)+num(s.discount);
+function priceFromPaid(id){
+  const x=DB.sales.find(q=>q.id===id); if(!x) return; const g=saleGot(x)-num(x.extra);
+  if(g<=0){editSale(id);return}
+  if(!confirm(`Fill on-road price ${rs(g)} for ${x.name}?\n\nThis is what was received: payments ${rs(saleReceived(x))}${num(x.finance)?' + finance '+rs(x.finance):''}${num(x.exchangeValue)?' + old bike '+rs(x.exchangeValue):''}${num(x.discount)?' + discount '+rs(x.discount):''}${num(x.extra)?' − accessories '+rs(x.extra):''}.\nIf the real price is different, press Cancel and use Edit.`)) return;
+  x.price=g; x.total=g+num(x.extra); save(); try{render()}catch(e){} viewSale(id); toast('✓ Price filled – '+rs(g));
+}
 
 // Open any entry for editing from a report; when that edit is closed the report opens again where you were
 let BACK=null;
@@ -1264,7 +1273,7 @@ function saveStockEdit(id){
 }
 
 /* ---------- sales ---------- */
-let salesQ='', salesW='';
+let salesQ='', salesW='', salesNP=false;
 // Who received this sale's money (customer payments + finance): {'':business amount, partnerId: amount}
 function moneyWith(s){const m={}; (s.payments||[]).forEach(p=>{const k=p.by||''; m[k]=(m[k]||0)+num(p.amount)}); return m}   // customer payments only – finance goes to the dealer
 const mwName=k=>k?pName(k):'Business';
@@ -1651,7 +1660,7 @@ function salesTable(rows,summary){
     <td>${fd(s.date)}</td>
     <td class="wrap"><b>${esc(s.name)}</b><div class="sub2">${esc(s.rel||'')} ${esc(s.relName||'')}${s.phone?' · '+esc(s.phone):''}</div></td>
     <td class="wrap">${esc(s.model)} <span class="muted">${esc(s.colour||'')}</span><div class="sub2 mono">${esc(s.chassis)}</div></td>
-    <td class="num"><b>${rs(s.total)}</b></td>
+    <td class="num">${noPrice(s)?`<a href="#" class="fill" style="color:var(--red);font-weight:700" onclick="viewSale('${s.id}');return false" title="Price was never entered">⚠ not entered</a>`:`<b>${rs(s.total)}</b>`}</td>
     <td class="num" style="${(m=>m!=null&&m<0?'background:#fdecec':m!=null&&m<lowM()?'background:#fffbea':'')(saleMargin(s))}">${marginCell(s)}</td>
     <td class="num">${finCellN(s)}</td>
     <td class="num">${recCell(s)}</td>
@@ -1659,7 +1668,7 @@ function salesTable(rows,summary){
     <td class="wrap" style="min-width:130px">${hasEx(s)?(o=>`<b>${rs(s.exchangeValue)}</b><div class="sub2">${esc(s.exchange||'')}${s.exchangeReg?' · '+esc(s.exchangeReg):''}</div>${o?`<a href="#" onclick="go('old');return false"><span class="pill ${o.status==='sold'?'sold':'in'}">${o.status==='sold'?'Sold '+fd(o.soldDate):'In hand'}</span></a>`:''}`)((DB.oldveh||[]).find(x=>x.srcSaleId===s.id)):'<span class="muted">—</span>'}</td>
     <td class="num">${rs(saleReceived(s))}${num(s.exchangeValue)?`<div class="sub2">+ old bike ${rs(s.exchangeValue)}</div>`:''}</td>
     <td style="white-space:nowrap">${mwCell(s)}</td>
-    <td class="num">${due>0.5?`<span class="pill due">${rs(due)}</span>`:'<span class="pill in">Paid</span>'}</td></tr>`}).join('')}</tbody>
+    <td class="num">${noPrice(s)?'<span class="pill due">price ?</span>':due>0.5?`<span class="pill due">${rs(due)}</span>`:'<span class="pill in">Paid</span>'}</td></tr>`}).join('')}</tbody>
   <tfoot><tr class="tot"><td colspan="5">Total (${rows.length})</td><td class="num">${rs(sum(s=>num(s.total)))}</td><td class="num">${(t=>`<span class="amt ${t<0?'neg':'pos'}">${t<0?'− ':''}${rs(Math.abs(t))}</span>`)(sum(s=>saleMargin(s)||0))}</td><td class="num">${rs(sum(s=>num(s.finance)))}</td><td class="num">${rs(sum(s=>finRecd(s)))}</td>
     <td class="num">${Math.abs(tD)<0.5?'—':`<span class="amt ${tD<0?'neg':'pos'}">${tD<0?'− ':'+ '}${rs(Math.abs(tD))}</span>`}</td><td><b>${rs(sum(s=>num(s.exchangeValue)))}</b></td><td class="num">${rs(sum(s=>saleReceived(s)))}</td><td style="white-space:nowrap;font-size:12px">${(t=>Object.entries(t).filter(([,v])=>v>0.5).map(([k,v])=>`${esc(mwName(k))} ${rs(v)}`).join('<br>'))(rows.reduce((t,s)=>{for(const [k,v] of Object.entries(moneyWith(s))) t[k]=(t[k]||0)+v; return t},{}))}</td><td class="num">${rs(sum(s=>Math.max(0,saleDue(s))))}</td></tr></tfoot></table></div>`;
 }
@@ -1667,12 +1676,14 @@ function vSales(){
   $('#app').innerHTML=`<div class="card"><div class="row" style="margin-bottom:14px;row-gap:10px"><h2 class="grow" style="margin:0;min-width:160px">Sale register</h2>
   <input placeholder="Search name / mobile / chassis…" style="max-width:260px" value="${esc(salesQ)}" oninput="salesQ=this.value;salesList()">
   ${holders().length?`<select style="width:auto" onchange="salesW=this.value;salesList()"><option value="">Money with: all</option><option value="biz" ${salesW==='biz'?'selected':''}>Money with: Business</option>${holders().map(p=>`<option value="${p.id}" ${salesW===p.id?'selected':''}>Money with: ${esc(p.name)}</option>`).join('')}</select>`:''}
-  <button class="btn sm rep" onclick="smFrom=smTo='';saleMoney()">💰 Sale money</button><button class="btn sm rep" onclick="marginReport()">📈 Margin report</button><button class="btn sm rep2" onclick="mrFrom=mrTo='';cfReport()">💵🏦 Cash vs Finance margin</button><button class="btn plain sm" onclick="csv('sales')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('sales')">📄 PDF</button>${impBtn('sales')}${photoBtn('aiSale','Sales from bill photos (many at once)')}${CLOUD?`<button class="btn plain sm" onclick="staffEntries()">🧾 Staff entries (${FINQ.length})</button>`:''}<button class="btn" onclick="newSale()">+ New sale</button></div><div id="salesList"></div></div>`;
+  <button class="btn sm" id="npBtn" style="display:none;background:#fdecec;color:var(--red);border-color:#f3b4b4" onclick="salesNP=!salesNP;salesList()"></button><button class="btn sm rep" onclick="smFrom=smTo='';saleMoney()">💰 Sale money</button><button class="btn sm rep" onclick="marginReport()">📈 Margin report</button><button class="btn sm rep2" onclick="mrFrom=mrTo='';cfReport()">💵🏦 Cash vs Finance margin</button><button class="btn plain sm" onclick="csv('sales')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('sales')">📄 PDF</button>${impBtn('sales')}${photoBtn('aiSale','Sales from bill photos (many at once)')}${CLOUD?`<button class="btn plain sm" onclick="staffEntries()">🧾 Staff entries (${FINQ.length})</button>`:''}<button class="btn" onclick="newSale()">+ New sale</button></div><div id="salesList"></div></div>`;
   salesList(); const b=dupBanner()+finBanner(); if(b) $('#app').insertAdjacentHTML('afterbegin',b);
 }
 function salesList(){
   const q=salesQ.toLowerCase();
-  $('#salesList').innerHTML=salesTable(DB.sales.filter(s=>!salesMF||(m=>m!=null&&m<lowM())(saleMargin(s))).filter(s=>(!salesW||(moneyWith(s)[salesW==='biz'?'':salesW]||0)>0.5)).filter(s=>!q||[s.name,s.phone,s.chassis,s.engine,s.model,s.inv,s.address,s.schallan].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.inv-a.inv),true);
+  const np=DB.sales.filter(noPrice).length; if(!np) salesNP=false;
+  const nb=$('#npBtn'); if(nb){nb.style.display=np?'':'none'; nb.innerHTML=salesNP?`✕ Show all sales`:`⚠ Price not filled (${np})`}
+  $('#salesList').innerHTML=salesTable(DB.sales.filter(s=>!salesNP||noPrice(s)).filter(s=>!salesMF||(m=>m!=null&&m<lowM())(saleMargin(s))).filter(s=>(!salesW||(moneyWith(s)[salesW==='biz'?'':salesW]||0)>0.5)).filter(s=>!q||[s.name,s.phone,s.chassis,s.engine,s.model,s.inv,s.address,s.schallan].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.inv-a.inv),true);
 }
 const hasEx=s=>!!(txt(s.exchange)||txt(s.exchangeReg)||num(s.exchangeValue));
 function setExchange(id){
@@ -1694,15 +1705,15 @@ function saveExchange(id){
 function viewSale(id){
   const s=DB.sales.find(x=>x.id===id); if(!s) return; const due=saleDue(s);
   openDlg(`Sale #${s.inv} – ${s.name}`,`
-  <table><tr><td class="muted">Date</td><td>${fd(s.date)}</td></tr><tr><td class="muted">Sale Challan</td><td>${esc(s.schallan)||'—'} <button class="btn plain sm" onclick="setSChallan('${s.id}')">${s.schallan?'Change':'+ Fill'}</button></td></tr><tr><td class="muted">Purchase Challan</td><td>${esc((DB.stock.find(x=>x.id===s.stockId)||{}).challan)||'—'}</td></tr><tr><td class="muted">Customer</td><td><b>${esc(s.name)}</b> ${esc(s.rel)} ${esc(s.relName)}<br>${esc(s.address)}<br>${esc(s.phone)}</td></tr>
+  <table class="svt"><tr><td class="muted">Date</td><td>${fd(s.date)}</td></tr><tr><td class="muted">Sale Challan</td><td>${esc(s.schallan)||'—'} <button class="btn plain sm" onclick="setSChallan('${s.id}')">${s.schallan?'Change':'+ Fill'}</button></td></tr><tr><td class="muted">Purchase Challan</td><td>${esc((DB.stock.find(x=>x.id===s.stockId)||{}).challan)||'—'}</td></tr><tr><td class="muted">Customer</td><td><b>${esc(s.name)}</b> ${esc(s.rel)} ${esc(s.relName)}<br>${esc(s.address)}<br>${esc(s.phone)}</td></tr>
   <tr><td class="muted">Vehicle</td><td>${esc(s.model)} · ${esc(s.colour)}<br><span class="mono">Ch: ${esc(s.chassis)}<br>Eng: ${esc(s.engine)} · Key: ${esc(s.key)}</span></td></tr>
-  <tr><td class="muted">Price + extra</td><td>${rs(s.price)} + ${rs(s.extra)} = <b>${rs(s.total)}</b></td></tr>
+  <tr><td class="muted">Price + extra</td><td>${noPrice(s)?`<b style="color:var(--red)">⚠ Price not entered</b>${saleGot(s)>0.5?`<div class="sub2">received so far ${rs(saleGot(s))}</div>`:''}<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${saleGot(s)-num(s.extra)>0.5?`<button class="btn sm" onclick="priceFromPaid('${s.id}')">Use ${rs(saleGot(s)-num(s.extra))} as price</button>`:''}<button class="btn plain sm" onclick="editSale('${s.id}')">✎ Fill price</button></div>`:`${rs(s.price)} + ${rs(s.extra)} = <b>${rs(s.total)}</b>`}</td></tr>
   <tr><td class="muted">Margin</td><td style="white-space:normal">${marginBreak(s)}</td></tr>
   <tr><td class="muted">Finance</td><td style="white-space:normal">${num(s.finance)?`Bill: <b>${rs(s.finance)}</b>`:'<span class="muted">amount not entered</span>'}${s.financer?' · '+esc(s.financer):''} <button class="btn plain sm" onclick="setFinance('${s.id}')">${num(s.finance)?'Change':'+ Fill'}</button>
     ${num(s.finance)?(s.financeReceived?`<br>Received <b>${rs(finRecd(s))}</b> · ${fd(s.financeRecdDate||'')} <span class="pill open">to dealer a/c</span> ${diffPill(finDiff(s))||'<span class="pill in">Full</span>'}${s.financeNote?`<div class="muted" style="font-size:12px">${esc(s.financeNote)}</div>`:''} <button class="btn plain sm" onclick="financeRecv('${s.id}')">Change</button>`:`<br><span class="pill due">pending</span> <button class="btn sm" onclick="financeRecv('${s.id}')">Mark finance received</button>`):''}</td></tr>
   <tr><td class="muted">Old bike (exchange)</td><td style="white-space:normal">${hasEx(s)?`<b>${esc(s.exchange)||'—'}</b> · No. <b class="mono">${esc(s.exchangeReg)||'—'}</b><br>Value deducted: <b>${rs(s.exchangeValue)}</b>`:'<span class="muted">None</span>'} <button class="btn plain sm" onclick="setExchange('${s.id}')">${hasEx(s)?'Change':'+ Add'}</button></td></tr>
   <tr><td class="muted">Payments</td><td>${s.payments.length?s.payments.map(p=>`${fd(p.date)} · ${esc(p.mode)} · <b>${rs(p.amount)}</b> ${esc(p.ref)}${withP(p.by)}`).join('<br>'):'—'}</td></tr>
-  <tr><td class="muted">Balance due</td><td>${due>0.5?`<span class="pill due">${rs(due)}</span>`:'<span class="pill in">Fully paid</span>'}</td></tr>
+  <tr><td class="muted">Balance due</td><td>${noPrice(s)?'<span class="pill due">Price not entered – fill price first</span>':due>0.5?`<span class="pill due">${rs(due)}</span>`:due<-0.5?`<span class="pill open">Received ${rs(-due)} more than price</span>`:'<span class="pill in">Fully paid</span>'}</td></tr>
   ${num(s.discount)?`<tr><td class="muted">Discount</td><td>${rs(s.discount)} ${esc(s.discountNote)}</td></tr>`:''}
   ${s.dueFollow&&(s.dueFollow.date||s.dueFollow.note)?`<tr><td class="muted">Promise</td><td style="white-space:normal">${s.dueFollow.date?fd(s.dueFollow.date)+' · ':''}${esc(s.dueFollow.note||'')}</td></tr>`:''}
   ${s.notes?`<tr><td class="muted">Notes</td><td style="white-space:normal">${esc(s.notes)}</td></tr>`:''}</table>`,
@@ -4288,8 +4299,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=78;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T17:10';
+const APP_NO=79;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T18:04';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
