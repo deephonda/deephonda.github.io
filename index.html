@@ -34,7 +34,8 @@ header .hmeta{display:flex;align-items:center;gap:10px}
 header #hVer{font-size:11.5px;opacity:.88;margin-top:3px;letter-spacing:.2px;white-space:nowrap}
 @media(min-width:1051px){header .hact{flex-wrap:wrap;justify-content:flex-end}header .hact .hb{padding:7px 9px;font-size:12.5px}}
 header .hsearch{display:flex!important;align-items:center;gap:8px;width:min(360px,100%);background:#fff!important;color:#666!important;border:0!important;border-radius:10px!important;padding:10px 12px!important;font-size:14px!important;font-weight:500!important;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.18);text-align:left}
-header .hsearch:hover{background:#fff7f7!important}header .hsearch span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .hsearch{cursor:default;padding:4px 10px 4px 4px!important}header .hsearch select{width:auto;min-height:34px;border:0;background:#f4f1f1;border-radius:8px;font-size:13px;font-weight:600;color:#7a0000;padding:0 6px;cursor:pointer}header .hsearch .hsdiv{width:1px;height:22px;background:#e3dada}header .hsearch input{flex:1;min-width:60px;border:0!important;box-shadow:none!important;outline:none;background:transparent;font-size:14px;min-height:34px;padding:0 2px;color:#222}
+header .hwho{white-space:nowrap}
 header .hsearch kbd{font:inherit;font-size:11px;color:#999;border:1px solid #ddd;border-radius:5px;padding:1px 6px}
 header .hwho{margin-right:0;padding:4px 12px;font-size:12px}header .hwho br{display:none}header .hwho .em{opacity:.8;margin-left:6px}
 @media(max-width:1050px){header{grid-template-columns:1fr}header .hc{order:-1;text-align:left}header h1{justify-content:flex-start}header .hr{justify-self:stretch;align-items:stretch}header .hmeta{justify-content:space-between}header .hsearch{width:100%}header .hsearch kbd{display:none}}
@@ -287,7 +288,7 @@ dialog .df{background:#fafafb;border-bottom-left-radius:16px;border-bottom-right
 </head>
 <body>
 <header>
-  <div class="hl"><button class="hb own hsearch" onclick="gsOpen()" title="Search everything (Ctrl+K)">🔍 <span>Search customer, mobile, chassis, challan…</span><kbd>Ctrl K</kbd></button></div>
+  <div class="hl"><div class="hb own hsearch" title="Search everything (Ctrl+K)"><select class="gsby" onchange="GSBY=this.value;document.querySelectorAll('.gsby').forEach(x=>x.value=GSBY)"><option value="">All</option><option value="name">Name</option><option value="mobile">Mobile no.</option><option value="pc">Purchase challan</option><option value="sc">Sale challan</option><option value="chassis">Chassis / engine</option><option value="veh">Vehicle no.</option></select><span class="hsdiv"></span>🔍<input id="hsQ" type="search" placeholder="Search…" autocomplete="off" oninput="gsHead(this.value)" onkeydown="if(event.key==='Enter'){gsHead(this.value)}"><kbd>Ctrl K</kbd></div></div>
   <div class="hc">
     <h1 id="hName">Deep Honda</h1>
     <div class="sub hide" id="hAddr"></div>
@@ -2825,14 +2826,31 @@ async function finExcel(file){
 function photoPick(k,files){ if(!files.length) return; dlg.close(); if(k==='auto') return aiAuto(files); AUTO_FILES=files; aiAutoGo(k) }
 function aiAutoGo(k){ const g=AUTO_GO[k]; if(!g) return; go(g[1]); g[2](AUTO_FILES) }
 // ===== 🔍 Search everything =====
-let GSQ='';
-function gsOpen(){ if(STAFF) return; openDlg('🔍 Search',`<input id="gsQ" type="search" placeholder="Name, mobile, chassis / engine no., challan, model, vehicle no., amount…" value="${esc(GSQ)}" oninput="GSQ=this.value;gsRun()" style="font-size:16px;min-height:44px" autocomplete="off"><div id="gsR" style="margin-top:10px"></div>`,`<button class="btn plain" onclick="dlg.close()">Close</button>`);
-  dlg.style.maxWidth='820px'; dlg.addEventListener('close',()=>{dlg.style.maxWidth=''},{once:true}); gsRun(); setTimeout(()=>{const i=$('#gsQ'); if(i){i.focus(); i.select()}},60) }
+let GSQ='', GSBY='';
+const GS_BY=[['','All'],['name','Name'],['mobile','Mobile no.'],['pc','Purchase challan'],['sc','Sale challan'],['chassis','Chassis / engine'],['veh','Vehicle no.']];
+const gsSel=(id)=>`<select id="${id}" class="gsby" onchange="GSBY=this.value;document.querySelectorAll('.gsby').forEach(x=>x.value=GSBY);gsRun()">${GS_BY.map(([k,l])=>`<option value="${k}" ${k===GSBY?'selected':''}>${l}</option>`).join('')}</select>`;
+// header box: typing opens the search window and keeps typing there
+function gsHead(v){ GSQ=v; if(!dlg.open||!$('#gsQ')) gsOpen(1); else { $('#gsQ').value=v; gsRun() } }
+function gsOpen(keep){ if(STAFF) return; openDlg('🔍 Search',`<div style="display:flex;gap:8px">${gsSel('gsBy')}<input id="gsQ" type="search" placeholder="Name, mobile, chassis / engine no., challan, model, vehicle no., amount…" value="${esc(GSQ)}" oninput="GSQ=this.value;const h=$('#hsQ');if(h)h.value=GSQ;gsRun()" style="flex:1;font-size:16px;min-height:44px" autocomplete="off"></div><div id="gsR" style="margin-top:10px"></div>`,`<button class="btn plain" onclick="dlg.close()">Close</button>`);
+  dlg.style.maxWidth='820px'; dlg.addEventListener('close',()=>{dlg.style.maxWidth=''},{once:true}); gsRun(); setTimeout(()=>{const i=$('#gsQ'); if(i){i.focus(); if(keep){const n=i.value.length; i.setSelectionRange(n,n)} else i.select()}},30) }
 function gsRun(){
   const el=$('#gsR'); if(!el) return; const q=txt(GSQ).toLowerCase(), qd=q.replace(/[^\d]/g,'');
   if(q.length<2){el.innerHTML='<p class="muted" style="margin:6px 2px">Type at least 2 letters or numbers. Searches stock, sales, customers, enquiries, Day Book, old vehicles and staff entries.</p>';return}
   const has=(...v)=>v.some(x=>{const t=String(x??'').toLowerCase(); return t.includes(q)||(qd.length>=4&&t.replace(/[^\d]/g,'').includes(qd))});
   const G=[];
+  if(GSBY){   // No. 99: search only in the chosen field
+    const eq=(...v)=>v.some(x=>String(x??'').toLowerCase().trim()===q.replace(/^#/,'')), ph=(...v)=>qd.length>=3&&v.some(x=>String(x??'').replace(/\D/g,'').includes(qd)), inc=(...v)=>v.some(x=>String(x??'').toLowerCase().includes(q));
+    const stOf=x=>DB.stock.find(t=>t.id===x.stockId)||{};
+    const fS={name:x=>inc(x.name,x.relName),mobile:x=>ph(x.phone),pc:x=>eq(stOf(x).challan),sc:x=>q.startsWith('#')?eq(x.inv):eq(x.schallan),chassis:x=>inc(x.chassis,x.engine),veh:x=>inc(x.exchangeReg,String(x.notes||'').match(/HR\w+/gi))}[GSBY];
+    const fT={pc:x=>eq(x.challan),chassis:x=>inc(x.chassis,x.engine)}[GSBY];
+    const fN={name:x=>inc(x.name),mobile:x=>ph(x.phone)}[GSBY];
+    const fO={name:x=>inc(x.fromName,x.buyer),mobile:x=>ph(x.fromPhone,x.buyerPhone),veh:x=>inc(x.regNo)}[GSBY];
+    const S=fS?DB.sales.filter(fS).slice(0,40):[], T=fT?DB.stock.filter(fT).slice(0,40):[], N=fN?DB.enquiries.filter(fN).slice(0,30):[], O=fO?(DB.oldveh||[]).filter(fO).slice(0,20):[];
+    if(S.length) G.push(['🏍️ Sales',S.map(x=>[`${esc(x.name)} – ${esc(x.model)}`,`${fd(x.date)} · Sale challan ${esc(x.schallan||'—')} · Purchase challan ${esc(stOf(x).challan||'—')} · ${esc(x.phone||'')} · Ch ${esc(x.chassis||'')}${saleDue(x)>0.5?` · <b style="color:var(--red)">due ${rs(saleDue(x))}</b>`:''}`,`viewSale('${x.id}')`])]);
+    if(T.length) G.push(['📦 Stock / purchase',T.map(x=>[`${esc(x.model)} ${esc(x.colour||'')}`,`${x.status==='returned'?'Returned · ':x.status==='sold'?'Sold · ':'In stock · '}Purchased ${fd(x.date)} · Challan ${esc(x.challan||'—')} · Ch ${esc(x.chassis||'')}`,x.saleId?`viewSale('${x.saleId}')`:`editStock('${x.id}')`])]);
+    if(N.length) G.push(['📞 Enquiries',N.map(x=>[`${eNo(x)} · ${esc(x.name)}`,`${fd(x.date)} · ${esc(x.phone||'')} · wants ${esc(x.model||'—')} · ${esc(x.status||'')}`,`callDlg('${x.id}')`])]);
+    if(O.length) G.push(['🔁 Old vehicles',O.map(x=>[`${esc(x.regNo||'')} ${esc(x.model||'')}`,`${x.status==='sold'?'Sold to '+esc(x.buyer||''):'In stock'} · from ${esc(x.fromName||'')}`,`oldEdit('${x.id}')`])]);
+  } else {
   const S=DB.sales.filter(x=>has(x.name,x.phone,x.relName,x.schallan,x.inv,x.chassis,x.engine,x.key,x.model,x.address,x.exchangeReg,x.exchange,x.financer)).slice(0,30);
   if(S.length) G.push(['🏍️ Sales',S.map(x=>[`${esc(x.name)} – ${esc(x.model)}`,`${fd(x.date)} · Sale challan ${esc(x.schallan||'—')} · ${esc(x.phone||'')} · Ch ${esc(x.chassis||'')}${saleDue(x)>0.5?` · <b style="color:var(--red)">due ${rs(saleDue(x))}</b>`:''}`,`viewSale('${x.id}')`])]);
   const T=DB.stock.filter(x=>has(x.chassis,x.engine,x.key,x.model,x.colour,x.challan)).slice(0,30);
@@ -2843,6 +2861,7 @@ function gsRun(){
   if(O.length) G.push(['🔁 Old vehicles',O.map(x=>[`${esc(x.regNo||'')} ${esc(x.model||'')}`,`${x.status==='sold'?'Sold to '+esc(x.buyer||''):'In stock'} · cost ${rs(ovCost(x))}`,`oldEdit('${x.id}')`])]);
   const D=DB.daybook.filter(x=>has(x.particulars,x.head,x.ref,x.amount,x.vendor)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,30);
   if(D.length) G.push(['📒 Day Book',D.map(x=>[`${esc(x.particulars||headOf(x))}`,`${fd(x.date)} · ${esc(headOf(x))} · ${x.type==='in'?'<span style="color:var(--green)">in</span>':'<span style="color:var(--red)">out</span>'} <b>${rs(x.amount)}</b> · ${esc(x.mode||'')}${x.by?' · '+esc(pName(x.by)):''}`,`dayOpen('${x.id}')`])]);
+  }
   const n=G.reduce((a,g)=>a+g[1].length,0);
   el.innerHTML=n?`<div class="sub2" style="margin:0 2px 6px">${n} found</div>`+G.map(([t,L])=>`<div class="gsg"><div class="gsh">${t} <span class="sub2">${L.length}</span></div>${L.map(([a,b,fn])=>`<div class="gsi click" onclick="${fn.startsWith('go(')?`dlg.close();${fn}`:`dlg.close();setTimeout(()=>${fn},30)`}"><b>${a}</b><div class="sub2">${b}</div></div>`).join('')}</div>`).join(''):'<p class="muted" style="margin:6px 2px">Nothing found.</p>';
 }
@@ -3074,7 +3093,7 @@ function csv(which){
     daybook:[['date','type','head','particulars','amount','mode','paidBy','partner','paidTo','paymentType','forMonth','vendor','bill','ref','challans','notInCash'],
       ()=>dayRows().map(r=>({...r,head:headOf(r),type:r.type==='in'?'Receipt':'Payment',paidBy:r.saleId?'':PB(r),partner:r.pid?pName(r.pid):'',paidTo:r.payee?epName(r.payee):'',paymentType:r.ptype||'',forMonth:mLabel(r.forMonth),notInCash:r.by||r.old?'Yes':''}))],
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
-    dealerLedger:[['date','type','part','ref','how','pur','mm','paid','bal'],()=>dealerLedger()],
+    dealerLedger:[['date','type','part','ref','how','pur','mm','net','paid','bal'],()=>dealerLedger().map(r=>({...r,net:r.pur?r.pur-(r.mm||0):''}))],
     rates:[['model','effectiveFrom','effectiveTo','purchaseRate','vehicles','changeVsPrevious','remarks'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,effectiveFrom:r.from,effectiveTo:i===g.P.length-1?'Current':r.to,purchaseRate:r.rate,vehicles:r.n,changeVsPrevious:i?r.rate-g.P[i-1].rate:'',remarks:i?(r.rate>g.P[i-1].rate?'Increased':'Decreased'):'Opening rate'})),...(g.P.length>1?[{model:k,effectiveFrom:'',effectiveTo:'',purchaseRate:'',vehicles:'',changeVsPrevious:g.diff,remarks:'Net change: '+g.first.rate+' to '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,remarks:'Purchase rate not entered'}]:[])])],
     dealerhisab:[['date','challan','model','colour','chassis','engine','purchaseRate','marginMoney','net','soldTo','remarks'],()=>dhRows().map(v=>{const x=dhSold(v);return {date:v.date,challan:v.challan||'',model:v.model||'',colour:v.colour||'',chassis:v.chassis||'',engine:v.engine||'',purchaseRate:num(v.cost)||'',marginMoney:num(v.mm)||'',net:num(v.cost)?num(v.cost)-num(v.mm):'',soldTo:x?x.name:'',remarks:dhRemark(v)}})],
     salemoney:[['date','challan','customer','model','dealTotal','downPaymentCash','online','finance','financer','oldBike','balance','moneyWith'],()=>smRows().map(r=>({date:r.x.date,challan:r.x.schallan||'',customer:r.x.name,model:r.x.model,dealTotal:saleTotal(r.x),downPaymentCash:r.cash,online:r.onl,finance:num(r.x.finance)||'',financer:finName(r.x.financer),oldBike:num(r.x.exchangeValue)||'',balance:r.bal>0.5?Math.round(r.bal):'',moneyWith:Object.entries(r.w).map(([k,v])=>k+' '+Math.round(v)).join(' | ')}))],
@@ -3455,9 +3474,9 @@ function pdfData(which){
       [adv?'BALANCE – our money lying with dealer':'BALANCE – we have to pay dealer',rs(Math.abs(D.bal))]];
     return {brand:'hc',title:'Dealer account – '+(DB.settings.dealerName||'Dealer'),sub:'As on '+fd(today())+' · '+(adv?'Our money with dealer ':'To pay dealer ')+rs(Math.abs(D.bal)),
       pre:{head:['Summary','Amount'],num:[1],rows:pre},
-      head:['Date','Type','Particulars','Details','How paid','Purchase','Margin money','Paid','Balance'],num:[5,6,7,8],
-      rows:L.map(r=>[fd(r.date),r.type,r.part,r.ref,r.how,r.pur?rs(r.pur):'',r.mm?rs(r.mm)+(r.mmOk?' ✓':' ⏳'):'',r.paid?sgn(r.paid):'',(r.bal>=0?'+ ':'− ')+rs(Math.abs(r.bal))]),
-      foot:[['','','','','Total',rs(D.A.purchase),rs(D.A.mmAll),rs(D.A.paid+D.A.mm),(D.bal<=0?'+ ':'− ')+rs(Math.abs(D.bal))]]};
+      head:['Date','Type','Particulars','Details','How paid','Purchase','Margin money','Net price','Paid','Balance'],num:[5,6,7,8,9],
+      rows:L.map(r=>[fd(r.date),r.type,r.part,r.ref,r.how,r.pur?rs(r.pur):'',r.mm?rs(r.mm)+(r.mmOk?' ✓':''):'',r.pur?rs(r.pur-(r.mm||0)):'',r.paid?sgn(r.paid):'',(r.bal>=0?'+ ':'− ')+rs(Math.abs(r.bal))]),
+      foot:[['','','','','Total',rs(D.A.purchase),rs(D.A.mmAll),rs(D.A.purchase-D.A.mmAll),rs(D.A.paid+D.A.mm),(D.bal<=0?'+ ':'− ')+rs(Math.abs(D.bal))]]};
   }
   if(which==='dealerhisab'){
     const S=dhSum(), D=S.D, R=D.R, L=dhRows(), P=dhPays(), adv=D.bal<-0.5;
@@ -4355,7 +4374,7 @@ function reportDlg(){
   openDlg('📊 Report',`<form id="frp" class="grid">
     <label>From<input type="date" name="from" value="${m}"></label><label>To<input type="date" name="to" value="${today()}"></label>
     <label class="span2">Quick<select onchange="const f=$('#frp'),t=today(),d=new Date();if(this.value==='m'){f.from.value=t.slice(0,8)+'01'}else if(this.value==='lm'){d.setDate(1);d.setMonth(d.getMonth()-1);const a=d.toISOString().slice(0,8)+'01';const e=new Date(d.getFullYear(),d.getMonth()+1,0);f.from.value=a;f.to.value=e.getFullYear()+'-'+String(e.getMonth()+1).padStart(2,'0')+'-'+String(e.getDate()).padStart(2,'0');return}else if(this.value==='t'){f.from.value=t}else if(this.value==='y'){f.from.value=(t.slice(5,7)>='04'?t.slice(0,4):String(+t.slice(0,4)-1))+'-04-01'}f.to.value=t"><option value="">— choose —</option><option value="t">Today</option><option value="m">This month</option><option value="lm">Last month</option><option value="y">This financial year</option></select></label>
-    <p class="span2" style="margin:6px 0 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>Include</b><label style="flex-direction:row;align-items:center;gap:8px;margin:0;color:var(--red);font-size:14px;font-weight:700;cursor:pointer"><input type="checkbox" id="rpAll" style="width:auto" onchange="document.querySelectorAll('#frp input[type=checkbox]:not(#rpAll)').forEach(c=>c.checked=this.checked)"> Select all</label></p>
+    <p class="span2" style="margin:6px 0 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>Include</b><label style="flex-direction:row;align-items:center;gap:8px;margin:0;color:var(--red);font-size:14px;font-weight:700;cursor:pointer"><input type="checkbox" id="rpAll" style="width:auto" onchange="document.querySelectorAll('#frp input[type=checkbox]:not(#rpAll)').forEach(c=>c.checked=this.checked)"> Select all</label><a href="#" style="color:var(--red);font-size:14px;font-weight:700" onclick="document.querySelectorAll('#frp input[type=checkbox]').forEach(c=>c.checked=false);return false">☐ Deselect all</a></p>
     ${[['sum','Sales summary – model-wise',1],['list','Sales list (customer, vehicle, chassis, financer)',1],['fin','Finance – financer-wise, pending',1],['stock','Stock in hand – model & colour-wise',1],['stockl','Stock list with chassis no. & days in stock',1],['old','Exchange (old vehicles)',1],['enq','Enquiries',1],['dealer','🏢 Dealer ledger – purchases, payments, margin money, balance (report then shows only “Honda Chhachhrauli”)',0],['money','Prices & amounts (turn off for the company)',0]].map(([k,l,on])=>`<label class="span2" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500"><input type="checkbox" name="${k}" ${on?'checked':''} style="width:auto"> ${l}</label>`).join('')}
   </form>`,`<button class="btn plain" onclick="dlg.close()">Cancel</button><button class="btn" onclick="makeReport()">Make report</button>`);
 }
@@ -4386,10 +4405,10 @@ function makeReport(){
     const before=all.filter(r=>(r.date||'')<o.from), ob=before.length?before[before.length-1].bal:0, L=all.filter(r=>inR(r.date));
     const tp=L.reduce((a,r)=>a+r.pur,0), tpd=L.reduce((a,r)=>a+r.paid,0), cb=L.length?L[L.length-1].bal:ob, adv=D.bal<-0.5;
     h+=`<h2>🏢 Dealer ledger – ${esc(DB.settings.dealerName||'Dealer')} · ${fd(o.from)} to ${fd(o.to)}</h2>`
-      +T(['Date','Type','Particulars','Details','How paid','Purchase','Margin money','Paid','Balance'],
-        [[fd(o.from),'<b>Opening balance</b>','','','','','','',`<b>${bl(ob)}</b>`],...L.map(r=>[fd(r.date),esc(r.type),esc(r.part),esc(r.ref),esc(r.how),r.pur?rs(r.pur):'',r.mm?rs(r.mm)+(r.mmOk?' ✓':' ⏳'):'',r.paid?sgn(r.paid):'',bl(r.bal)]),
-         ['','<b>Total · closing</b>','','','',`<b>${rs(tp)}</b>`,`<b>${rs(L.reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${sgn(tpd)}</b>`,`<b>${bl(cb)}</b>`]],[5,6,7,8])
-      +`<p style="margin:2px 0 0;font-size:10px;color:#555">Margin money: scooter ₹2,000 · bike ₹1,500 per vehicle. ✓ = received / adjusted (counted in Paid & Balance on that date) · ⏳ = still to come (not yet in Balance).</p>`
+      +T(['Date','Type','Particulars','Details','How paid','Purchase','Margin money','Net price','Paid','Balance'],
+        [[fd(o.from),'<b>Opening balance</b>','','','','','','','',`<b>${bl(ob)}</b>`],...L.map(r=>[fd(r.date),esc(r.type),esc(r.part),esc(r.ref),esc(r.how),r.pur?rs(r.pur):'',r.mm?rs(r.mm)+(r.mmOk?' ✓':''):'',r.pur?rs(r.pur-(r.mm||0)):'',r.paid?sgn(r.paid):'',bl(r.bal)]),
+         ['','<b>Total · closing</b>','','','',`<b>${rs(tp)}</b>`,`<b>${rs(L.reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${rs(tp-L.filter(r=>r.pur).reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${sgn(tpd)}</b>`,`<b>${bl(cb)}</b>`]],[5,6,7,8,9])
+      +`<p style="margin:2px 0 0;font-size:10px;color:#555">Margin money: scooter ₹2,000 · bike ₹1,500 per vehicle. Net price = purchase − margin money. ✓ = margin received / adjusted (counted in Paid & Balance on that date); without ✓ = still to come.</p>`
       +`<p style="margin:4px 0 8px"><b>${adv?'Our money lying with dealer':Math.abs(D.bal)<0.5?'Account clear':'We have to pay dealer'}: ${rs(Math.abs(D.bal))}</b> (full account as on ${fd(today())})${D.A.mmPend>0.5?` · Margin money still to come: ${rs(D.A.mmPend)} on ${D.A.mmPendN} vehicles`:''}. + = our money with dealer, − = we owe dealer.</p>`;
   }catch(e){ h+='<p>Dealer ledger could not be made: '+esc(e.message)+'</p>' } }
   h+=`<div class="rc"><div class="sign"><div>Prepared by</div><div>For ${o.dealer?'Honda Chhachhrauli':esc(S.name)}</div></div></div></div>`;
@@ -4441,8 +4460,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=98;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T00:40';
+const APP_NO=100;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T01:05';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
