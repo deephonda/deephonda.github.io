@@ -471,7 +471,7 @@ function dealerCard(){
 // dealer ledger: every vehicle bought and every payment, date-wise, with running balance (+ = advance with dealer)
 function dealerLedger(){
   const sg=x=>x.fin||x.type!=='in'?num(x.amount):-num(x.amount), L=[];
-  DB.stock.filter(s=>s.status!=='returned').forEach(v=>{L.push({date:v.date||'',type:'Purchase',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,mm:num(v.mm),mmOk:!!v.mmOk,chg:(c=>!num(v.cost)?'':c.t==='first'?'First':c.t==='same'?'Same':c.t==='up'?'▲ '+rs(c.d):c.t==='down'?'▼ '+rs(-c.d):'')(rateCmp(v.model,v.cost,v.date,v.id,num(v.created))),how:num(v.cost)?'':'⚠ no purchase price'});   // No. 98: margin money shown with each purchase
+  DB.stock.filter(s=>s.status!=='returned').forEach(v=>{L.push({date:v.date||'',type:'Purchase',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,mm:num(v.mm),mmOk:!!v.mmOk,chg:(c=>!num(v.cost)?'':c.t==='first'?'First':c.t==='same'?'':c.t==='up'?'▲ '+rs(c.d):c.t==='down'?'▼ '+rs(-c.d):'')(rateCmp(v.model,v.cost,v.date,v.id,num(v.created))),how:num(v.cost)?'':'⚠ no purchase price'});   // No. 98: margin money shown with each purchase
     if(num(v.mm)&&v.mmOk) L.push({date:mmDate(v),type:'Margin money',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:0,paid:num(v.mm),how:'Received / adjusted'})});
   dpAll().forEach(x=>{const v=sg(x), sl=x.fin&&DB.sales.find(q=>q.id===x.saleId);
     L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – sale #${sl?sl.inv:''} ${sl?sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
@@ -3699,14 +3699,14 @@ function pdfChunks(root){
   open([]); [...root.childNodes].forEach(ch=>walk(ch,[]));
   host.remove(); return out.filter(c=>c.textContent.trim());
 }
-async function pdfMake(el,title){
+async function pdfMake(el,title,brand){
   const parts=pdfChunks(el);
   const opt={margin:[8,8,12,8],image:{type:'jpeg',quality:0.92},html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},
     jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:'tr'}};
   let w=html2pdf().set(opt).from(parts[0]).toPdf();
   for(let i=1;i<parts.length;i++){ const part=parts[i]; w=w.get('pdf').then(pdf=>{pdf.addPage()}).from(part).toContainer().toCanvas().toPdf() }
   const pdf=await w.get('pdf');
-  try{ const n=pdf.internal.getNumberOfPages(), W=pdf.internal.pageSize.getWidth(), Hh=pdf.internal.pageSize.getHeight(), t=String((DB.settings.name||'')+'  |  '+title).replace(/[^\x20-\x7E]/g,'').replace(/\s+/g,' ');
+  try{ const n=pdf.internal.getNumberOfPages(), W=pdf.internal.pageSize.getWidth(), Hh=pdf.internal.pageSize.getHeight(), t=String((brand==='hc'?'Honda Chhachhrauli':(DB.settings.name||''))+'  |  '+title).replace(/[^\x20-\x7E]/g,'').replace(/\s+/g,' ');
     for(let i=1;i<=n;i++){ pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(140); pdf.setDrawColor(225); pdf.line(8,Hh-9,W-8,Hh-9); pdf.text(t,8,Hh-5); pdf.text('Page '+i+' of '+n,W-8,Hh-5,{align:'right'}) } }catch(e){}
   return pdf.output('blob') }
 function pdfSec(t){return `<div style="font-size:12px;font-weight:700;color:#7a0000;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid #e6d6d6">${esc(t)}</div>`}
@@ -3733,7 +3733,7 @@ async function pdfExport(which){
   toast('⏳ Creating PDF…');
   try{await loadPDF()}catch(e){alert('Internet is needed to create a PDF. Check your connection and try again.');return}
   try{
-    const blob=await pdfMake(el,D.title);
+    const blob=await pdfMake(el,D.title,D.brand);
     const name=`${which}-${today()}.pdf`;
     if(IOS&&navigator.canShare){try{const f=new File([blob],name,{type:'application/pdf'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name==='AbortError')return}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
@@ -4408,11 +4408,10 @@ function makeReport(){
       +T(['Date','Type','Particulars','Details','How paid','Purchase','Change vs last purchase','Margin money','Net price','Paid','Balance'],
         [[fd(o.from),'<b>Opening balance</b>','','','','','','','','',`<b>${bl(ob)}</b>`],...L.map(r=>[fd(r.date),esc(r.type),esc(r.part),esc(r.ref),esc(r.how),r.pur?rs(r.pur):'',r.chg||'',r.mm?rs(r.mm)+(r.mmOk?' ✓':''):'',r.pur?rs(r.pur-(r.mm||0)):'',r.paid?sgn(r.paid):'',bl(r.bal)]),
          ['','<b>Total · closing</b>','','','',`<b>${rs(tp)}</b>`,'',`<b>${rs(L.reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${rs(tp-L.filter(r=>r.pur).reduce((a,r)=>a+(r.mm||0),0))}</b>`,`<b>${sgn(tpd)}</b>`,`<b>${bl(cb)}</b>`]],[5,6,7,8,9,10])
-      +`<p style="margin:2px 0 0;font-size:10px;color:#555">Margin money: scooter ₹2,000 · bike ₹1,500 per vehicle. Change vs last purchase = this rate compared with the last purchase of the same model (▲ more, ▼ less). Net price = purchase − margin money. ✓ = margin received / adjusted (counted in Paid & Balance on that date); without ✓ = still to come.</p>`
-      +`<p style="margin:4px 0 8px"><b>${adv?'Our money lying with dealer':Math.abs(D.bal)<0.5?'Account clear':'We have to pay dealer'}: ${rs(Math.abs(D.bal))}</b> (full account as on ${fd(today())})${D.A.mmPend>0.5?` · Margin money still to come: ${rs(D.A.mmPend)} on ${D.A.mmPendN} vehicles`:''}. + = our money with dealer, − = we owe dealer.</p>`;
+      ;   // No. 102: nothing below the dealer ledger table
   }catch(e){ h+='<p>Dealer ledger could not be made: '+esc(e.message)+'</p>' } }
-  h+=`<div class="rc"><div class="sign"><div>Prepared by</div><div>For ${o.dealer?'Honda Chhachhrauli':esc(S.name)}</div></div></div></div>`;
-  window.__rep={h,name:`Deep-Honda-Report-${fd(o.from)}-to-${fd(o.to)}.pdf`};
+  h+=o.dealer?`</div>`:`<div class="rc"><div class="sign"><div>Prepared by</div><div>For ${esc(S.name)}</div></div></div></div>`;
+  window.__rep={h,brand:o.dealer?'hc':'',name:`${o.dealer?'Honda-Chhachhrauli-Dealer-Ledger':'Deep-Honda-Report'}-${fd(o.from)}-to-${fd(o.to)}.pdf`};
   openDlg('📊 Report ready',`<p style="margin-top:0">${fd(o.from)} to ${fd(o.to)} · ${sales.length} sales · ${inStock.length} in stock</p>
     <p class="note"><b>⬇ Download PDF</b> saves the report as a PDF file (Mac: in the <b>Downloads</b> folder · iPhone: choose “Save to Files” or WhatsApp).<br><b>🖨 Print</b> sends it to a printer.</p>
     <div style="max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff">${repStyle()}<div class="rpx">${h}</div></div>`,
@@ -4433,7 +4432,7 @@ async function reportPDF(){
   toast('⏳ Creating PDF…');
   try{await loadPDF()}catch(e){alert('Internet is needed to create the PDF. Check the connection and try again — or use 🖨 Print.');return}
   try{
-    const blob=await pdfMake(el,(r.title||'Report'));
+    const blob=await pdfMake(el,(r.title||'Report'),r.brand);
     if(IOS&&navigator.canShare){try{const f=new File([blob],r.name,{type:'application/pdf'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});toast('✓ Report ready – '+r.name);return}}catch(e){if(e&&e.name==='AbortError'){toast('Not saved (cancelled)');return}}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=r.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
     if(dlg.open) dlg.close(); toast('✓ PDF saved in Downloads – '+r.name);   // No. 97: no OK box
@@ -4460,8 +4459,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=101;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T01:15';
+const APP_NO=103;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T01:30';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
