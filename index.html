@@ -1117,7 +1117,7 @@ function vStock(){
     <select id="sf" style="width:auto" onchange="stockF=this.value;stockList()"><option value="in">In stock</option><option value="sold">Sold</option><option value="returned">Returned</option><option value="all">All</option></select>
     <input id="sq" placeholder="Search chassis / engine / model…" style="max-width:260px" value="${esc(stockQ)}" oninput="stockQ=this.value;stockList()">
     <button class="btn plain sm" onclick="csv('stock')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('stock')">📄 PDF</button>
-    ${impBtn('stock')}<button class="btn plain sm" style="color:var(--red);border-color:var(--red)" onclick="stDeleteAll()">🗑 Delete all vehicles</button>${(n=>n?`<button class="btn sm" onclick="dupReview()">🧹 Remove duplicates (${n})</button>`:'')(dupPlan().remove.length)}
+    ${impBtn('stock')}${(n=>n?`<button class="btn sm" onclick="dupReview()">🧹 Remove duplicates (${n})</button>`:'')(dupPlan().remove.length)}
   </div><div id="stockList"></div></div>
   <div class="card"><h2>Stock summary</h2>${stockSummary()}</div>`;
   $('#sf').value=stockF; stockList();
@@ -2001,6 +2001,10 @@ function whoCell(d){
 }
 function setDayBy(id,by){const d=DB.daybook.find(x=>x.id===id); if(!d) return; if(by) d.by=by; else delete d.by; save(); dayList(); toast(by===TBD?'Marked: to be decided':'Saved – '+(by?pName(by):'Business'))}
 let dayTbd=false;
+// No. 85: "Show only these" also widens the From/To dates so the entries are really visible
+function dayTbdGo(){ dayTbd=!dayTbd;
+  if(dayTbd){ const D=DB.daybook.filter(x=>x.by===TBD&&x.date).map(x=>x.date).sort(); if(D.length){ if(D[0]<dayFrom) dayFrom=D[0]; if(D[D.length-1]>dayTo) dayTo=D[D.length-1] } }
+  vDay() }
 function dayList(){
   const rows=dayRows().filter(d=>!dayTbd||d.by===TBD), ob=dayBalance(dayFrom); let tin=0,tout=0,cin=0,cout=0;
   rows.forEach(d=>{const a=num(d.amount); if(d.type==='in'){tin+=a;if(d.mode==='Cash'&&inCash(d))cin+=a}else{tout+=a;if(d.mode==='Cash'&&inCash(d))cout+=a}});
@@ -2009,7 +2013,7 @@ function dayList(){
     <div class="stat"><div class="k">Receipts</div><div class="v" style="color:var(--green)">${rs(tin)}</div></div>
     <div class="stat"><div class="k">Payments</div><div class="v" style="color:var(--red)">${rs(tout)}</div></div>
     <div class="stat red"><div class="k">Closing cash in hand</div><div class="v">${rs(ob.cash+cin-cout)}</div></div></div>
-  ${(n=>n?`<div class="warn" style="cursor:pointer;margin-bottom:8px" onclick="dayTbd=!dayTbd;dayList()">❓ <b>${n} ${n>1?'entries':'entry'}</b> – who paid / received is “${TBD_L}”. <u>${dayTbd?'Show all entries':'Show only these'}</u></div>`:'')(DB.daybook.filter(x=>x.by===TBD).length)}
+  ${(T=>T.length?`<div class="warn" style="cursor:pointer;margin-bottom:8px" onclick="dayTbdGo()">❓ <b>${T.length} ${T.length>1?'entries':'entry'}</b> – who paid / received is “${TBD_L}”: ${T.slice(0,3).map(x=>`<b>${fd(x.date)}</b> ${rs(x.amount)} ${esc(x.particulars||headOf(x)||'')}`).join(' · ')}${T.length>3?' …':''}. <u>${dayTbd?'Show all entries':'Show only these'}</u></div>`:'')(DB.daybook.filter(x=>x.by===TBD).sort((a,b)=>(a.date||'').localeCompare(b.date||'')))}
   ${dayH?`<p class="note" style="margin:0 0 8px">Showing only “${esc(dayH)}”. Opening / closing cash are for all heads.</p>`:''}
   ${rows.length?`<div class="tablewrap"><table class="nice"><thead><tr><th>Date</th><th>Head</th><th>Remarks</th><th>Mode</th><th>Paid / received by</th><th class="num">Receipt</th><th class="num">Payment</th><th></th></tr></thead><tbody>
   ${rows.map(d=>`<tr><td style="white-space:nowrap">${fd(d.date)}${d.dateTo?`<div class="sub2">to ${fd(d.dateTo)}</div>`:''}</td><td>${headOf(d)?`<span class="pill ${d.type==='in'?'in':'lost'}">${esc(headOf(d))}</span>`:'<span class="muted">—</span>'}</td>
@@ -4366,8 +4370,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=84;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T21:55';
+const APP_NO=85;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T22:15';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
