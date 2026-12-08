@@ -342,10 +342,17 @@ function fbCfg(){if(FB_CONFIG)return FB_CONFIG;try{return JSON.parse(localStorag
 const CLOUD=!!fbCfg();
 let MYOFF=false, MYNAME='', STOCKA=[], FINERR=false, MYP=null, ENQOK=null, STAFF=false,FINQ=[],staffQ='',STOCKV=[],STOCKP=[],STOCKF=[],LAST_SV='';
 let FB=null,cloudReady=false,READONLY=false,SYNCED={},UNSUB=[],appDirty=false,cloudEmail='',pendingN=0,SYNC_ST='';
+
+/* No. 91: AD dealer margin – scooter ₹2,000, bike ₹1,500 per vehicle (filled automatically; can be changed per vehicle) */
+const isScooter=m=>/activa|dio|scoot|grazia|jupiter|access|pleasure|maestro/i.test(String(m||''));
+const mmDef=v=>isScooter(v.model)?(num(DB.settings.mmScooter)||2000):(num(DB.settings.mmBike)||1500);
+function mmAuto(){ let n=0;
+  DB.stock.forEach(v=>{ if(v.status==='returned'||v.mm!==undefined&&v.mm!==null) return; v.mm=String(mmDef(v)); v.mmAuto=1; n++ });
+  return n }
 function save(){
   if(STAFF){ enqNos(); staffEnqPush(); return }
   if(READONLY){ try{DB=JSON.parse(localStorage.getItem(KEY))||DB}catch(e){} toast('📴 No internet — this entry was not saved'); setTimeout(render,0); return }
-  enqNos();
+  enqNos(); try{mmAuto()}catch(e){}
   try{ localStorage.setItem(KEY,JSON.stringify(DB)); storageOK=true }catch(e){ storageOK=CLOUD; if(!CLOUD) toast('⚠ Could not save — take a backup!') }
   if(CLOUD&&cloudReady) cloudPush();
 }
@@ -1130,8 +1137,8 @@ function stockList(){
   const ids=new Set(DB.stock.map(s=>s.id)); [...stSel].forEach(id=>{if(!ids.has(id))stSel.delete(id)});
   const allOn=rows.length&&rows.every(s=>stSel.has(s.id));
   $('#stockList').innerHTML=(stSel.size?`<div class="warn" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${stSel.size} vehicles selected</b><button class="btn sm" onclick="stDelete()">🗑 Delete selected</button><button class="btn plain sm" onclick="stSel.clear();stockList()">Clear selection</button></div>`:'')+
-  (rows.length?`<div class="tablewrap"><table><tr><th><input type="checkbox" style="width:auto" title="Select all" ${allOn?'checked':''} onchange="stockRows().forEach(s=>this.checked?stSel.add(s.id):stSel.delete(s.id));stockList()"></th><th>#</th><th>Date</th><th>Purchase Challan</th><th>Sale Challan</th><th>Model</th><th>Colour</th><th>Engine No</th><th>Chassis No</th><th>Key</th><th class="num">Purchase rate</th><th>Status</th><th></th></tr>
-  ${rows.map((s,i)=>`<tr${stSel.has(s.id)?' style="background:#fff4e0"':''}><td><input type="checkbox" style="width:auto" ${stSel.has(s.id)?'checked':''} onchange="this.checked?stSel.add('${s.id}'):stSel.delete('${s.id}');stockList()"></td><td>${rows.length-i}</td><td>${fd(s.date)}</td><td>${s.challan?esc(s.challan):`<a href="#" onclick="editStock('${s.id}');return false" style="color:var(--amber)">+ Fill</a>`}</td><td>${(sl=>sl?(sl.schallan?esc(sl.schallan):`<a href="#" onclick="setSChallan('${sl.id}');return false" style="color:var(--amber)">+ Fill</a>`):'<span class="muted">—</span>')(s.saleId&&DB.sales.find(z=>z.id===s.saleId))}</td><td>${esc(s.model)}</td><td>${esc(s.colour)}</td><td class="mono">${esc(s.engine)}</td><td class="mono">${esc(s.chassis)}</td><td class="mono">${esc(s.key)}</td><td class="num" style="white-space:nowrap">${stockRateCell(s)}</td>
+  (rows.length?`<div class="tablewrap"><table><tr><th><input type="checkbox" style="width:auto" title="Select all" ${allOn?'checked':''} onchange="stockRows().forEach(s=>this.checked?stSel.add(s.id):stSel.delete(s.id));stockList()"></th><th>#</th><th>Date</th><th>Purchase Challan</th><th>Sale Challan</th><th>Model</th><th>Colour</th><th>Engine No</th><th>Chassis No</th><th>Key</th><th class="num">Purchase rate</th><th class="num">Dealer margin</th><th>Status</th><th></th></tr>
+  ${rows.map((s,i)=>`<tr${stSel.has(s.id)?' style="background:#fff4e0"':''}><td><input type="checkbox" style="width:auto" ${stSel.has(s.id)?'checked':''} onchange="this.checked?stSel.add('${s.id}'):stSel.delete('${s.id}');stockList()"></td><td>${rows.length-i}</td><td>${fd(s.date)}</td><td>${s.challan?esc(s.challan):`<a href="#" onclick="editStock('${s.id}');return false" style="color:var(--amber)">+ Fill</a>`}</td><td>${(sl=>sl?(sl.schallan?esc(sl.schallan):`<a href="#" onclick="setSChallan('${sl.id}');return false" style="color:var(--amber)">+ Fill</a>`):'<span class="muted">—</span>')(s.saleId&&DB.sales.find(z=>z.id===s.saleId))}</td><td>${esc(s.model)}</td><td>${esc(s.colour)}</td><td class="mono">${esc(s.engine)}</td><td class="mono">${esc(s.chassis)}</td><td class="mono">${esc(s.key)}</td><td class="num" style="white-space:nowrap">${stockRateCell(s)}</td><td class="num">${s.status==="returned"?'<span class="sub2">—</span>':num(s.mm)?rs(s.mm)+(s.mmOk?'<div class="sub2" style="color:var(--green)">✓ agreed</div>':''):'<span class="sub2">—</span>'}</td>
   <td>${s.status==='sold'?'<span class="pill sold">Sold</span>':s.status==='returned'?`<span class="pill lost">Returned</span>${s.returnDate?`<div class="sub2">${fd(s.returnDate)}${s.returnReason?' · '+esc(s.returnReason):''}</div>`:''}`:'<span class="pill in">In stock</span>'}</td>
   <td>${s.status==='returned'?`<button class="btn plain sm" onclick="viewReturn('${s.id}')">Details</button>`:s.status!=='sold'?`<button class="btn sm" onclick="newSale('${s.id}')">Sell</button> <button class="btn plain sm" onclick="editStock('${s.id}')">Edit</button> <button class="btn plain sm" style="color:var(--red)" onclick="returnStock('${s.id}')">Return</button>`:s.saleId?`<button class="btn plain sm" onclick="viewSale('${s.saleId}')">View sale</button>`:''}</td></tr>`).join('')}</table></div>`
   :'<div class="empty">No vehicles found.</div>');
@@ -4373,8 +4380,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=90;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T23:25';
+const APP_NO=91;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T23:35';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -4461,7 +4468,7 @@ function cloudFirst(init){
     else { if(localHas()&&!wasCache){try{localStorage.setItem(PRE,JSON.stringify(DB))}catch(e){}} DB=cdb; syncedFromInit(); }
     for(const k in DEFAULTS) if(!(k in DB)) DB[k]=structuredClone(DEFAULTS[k]);
     try{localStorage.setItem(CPK,pid)}catch(e){}
-    cloudReady=true; cacheLocal(); cloudPush(); LOGON=true; logPrune(); setSync('ok'); try{fix84()}catch(e){console.error(e)} render();
+    cloudReady=true; cacheLocal(); cloudPush(); LOGON=true; logPrune(); setSync('ok'); try{fix84()}catch(e){console.error(e)} try{ if(!STAFF&&!READONLY){ const n=mmAuto(); if(n){ save(); toast(`✓ Dealer margin put on ${n} vehicles (scooter ₹2,000 · bike ₹1,500)`) } } }catch(e){console.error(e)} render();
     setTimeout(()=>{try{if(!window.__NOSUM&&sessionStorage.getItem('tsum')!==today()&&!dlg.open){sessionStorage.setItem('tsum',today());todaySummary()}}catch(e){}},1500);
     if(choice==='cloud'&&localStorage.getItem(PRE)&&!wasCache&&localHas0) toast('This device’s old data has been kept aside (see Settings)');
   };
