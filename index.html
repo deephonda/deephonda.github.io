@@ -1121,6 +1121,7 @@ function vStock(){
   </div><div id="stockList"></div></div>
   <div class="card"><h2>Stock summary</h2>${stockSummary()}</div>`;
   $('#sf').value=stockF; stockList();
+  const tw=soldTwin().length; if(tw) $('#app').insertAdjacentHTML('afterbegin',`<div class="warn" style="cursor:pointer" onclick="twinReview()">⚠ <b>${tw} sold vehicle${tw>1?'s are':' is'} still showing in stock</b> (entered twice). <u>Click to fix</u></div>`);
 }
 function stockList(){
   const q=stockQ.toLowerCase();
@@ -1249,6 +1250,43 @@ function dupApply(){
   // keep a better challan/date/key/cost from a removed copy if the kept one lacks it
   P.remove.forEach(({x,k})=>{ for(const f of ['challan','key','cost','colour']) if(!txt(k[f])&&txt(x[f])&&!(f==='challan'&&/[,;&]/.test(x[f]))) k[f]=x[f] });
   DB.stock=DB.stock.filter(s=>!ids.has(s.id)); save(); dlg.close(); render(); toast(`${ids.size} duplicate entries removed`);
+}
+// ===== Sold vehicle still showing in stock: the same vehicle entered twice (once at purchase, once at sale) =====
+const chN=v=>up(v).replace(/[^A-Z0-9]/g,'');
+function chNear(a,b){ a=chN(a); b=chN(b); if(!a||!b) return false; if(a===b) return true;
+  if(a.length>=6&&b.length>=6&&a.slice(-6)===b.slice(-6)) return true;
+  if(Math.abs(a.length-b.length)>1) return false; let d=0; const n=Math.max(a.length,b.length); for(let i=0;i<n;i++) if(a[i]!==b[i]) d++; return d<=2 }
+function soldTwin(){
+  const out=[], used=new Set(), sold=DB.stock.filter(x=>x.status==='sold'), inS=DB.stock.filter(isIn);
+  sold.forEach(a=>{ const sl=DB.sales.find(q=>q.stockId===a.id); if(!sl) return;
+    const sm=t=>txt(t.model).toLowerCase().replace(/\s/g,'')===txt(a.model||sl.model).toLowerCase().replace(/\s/g,'');
+    const b=inS.find(t=>!used.has(t.id)&&!t.twinOk&&((chN(t.chassis)&&chN(t.chassis)===chN(a.chassis||sl.chassis))||(chN(t.engine)&&chN(t.engine)===chN(a.engine||sl.engine))||
+      (txt(t.challan)&&txt(t.challan)===txt(a.challan)&&sm(t)&&txt(t.colour).toLowerCase()===txt(a.colour).toLowerCase()&&!num(a.cost)&&num(t.cost))));
+    if(b){ used.add(b.id); out.push({a,b,sl}) } });
+  return out }
+function twinMerge(aid,bid,quiet){
+  const a=DB.stock.find(x=>x.id===aid), b=DB.stock.find(x=>x.id===bid); if(!a||!b) return;
+  if(!quiet&&!confirm(`Merge these two entries into ONE sold vehicle?\n\nSold: ${a.model} · challan ${a.challan||'—'} · ch ${a.chassis||'—'}${num(a.cost)?' · '+rs(a.cost):' · no purchase price'}\nIn stock: ${b.model} · challan ${b.challan||'—'} · ch ${b.chassis||'—'}${num(b.cost)?' · '+rs(b.cost):''}\n\nThe stock copy will be removed; its purchase price / date / key / margin money are kept on the sold vehicle.`)) return;
+  for(const f of ['cost','mm','key','challan','colour','engine']) if(!txt(a[f])&&txt(b[f])) a[f]=b[f];
+  if(b.date&&(!a.date||b.date<a.date)) a.date=b.date;
+  if(chN(b.chassis).length>chN(a.chassis).length) a.chassis=b.chassis;
+  DB.stock=DB.stock.filter(x=>x.id!==bid);
+  if(!quiet){ save(); twinReview(); try{render()}catch(e){} toast('✓ Merged – vehicle now shows as sold') }
+}
+function twinAll(){ const L=soldTwin(); if(!L.length) return; if(!confirm(`Merge all ${L.length}? Each stock copy will be removed and its purchase price kept on the sold vehicle.`)) return;
+  L.forEach(r=>twinMerge(r.a.id,r.b.id,true)); save(); twinReview(); try{render()}catch(e){} toast(`✓ ${L.length} merged`) }
+function twinNot(bid){ const b=DB.stock.find(x=>x.id===bid); if(b){b.twinOk=1; save()} twinReview(); try{render()}catch(e){} }
+function twinReview(){
+  const L=soldTwin();
+  if(!L.length){ if(dlg.open&&$('#dlgT').textContent.startsWith('🔁')) dlg.close(); toast('No sold vehicle is showing in stock ✓'); return }
+  const c=v=>`<td>${fd(v.date)}</td><td>${esc(v.challan||'—')}</td><td><b>${esc(v.model||'')}</b> <span class="sub2">${esc(v.colour||'')}</span></td><td class="mono" style="font-size:12px">${esc(v.chassis||'—')}<div class="sub2">eng ${esc(v.engine||'—')}</div></td><td class="num">${num(v.cost)?rs(v.cost):'<span style="color:var(--amber)">no price</span>'}</td>`;
+  openDlg(`🔁 Sold but still in stock – ${L.length}`,`<p style="margin-top:0">These vehicles are <b>sold</b>, but the same vehicle was also entered in stock a second time (from the purchase challan). <b>Merge</b> keeps one sold vehicle and moves the purchase price to it.</p>
+   <div class="tablewrap"><table class="nice"><thead><tr><th></th><th></th><th>Date</th><th>Challan</th><th>Model</th><th>Chassis / engine</th><th class="num">Purchase price</th></tr></thead><tbody>
+   ${L.map(r=>`<tr style="border-top:2px solid var(--line)"><td rowspan="2" style="vertical-align:middle"><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm" onclick="twinMerge('${r.a.id}','${r.b.id}')">Merge</button><button class="btn plain sm" onclick="twinNot('${r.b.id}')">Different</button></div></td><td><span class="pill in">Sold</span><div class="sub2">${esc(r.sl.name)}</div></td>${c(r.a)}</tr>
+     <tr><td><span class="pill due">In stock</span></td>${c(r.b)}</tr>`).join('')}</tbody></table></div>
+   <p class="note">Take a backup first if you are unsure. “Different vehicles” hides the pair from this list.</p>`,
+  `<button class="btn plain" onclick="dlg.close()">Close</button>${L.length>1?`<button class="btn" onclick="twinAll()">Merge all ${L.length}</button>`:''}`);
+  dlg.style.maxWidth='1100px'; dlg.addEventListener('close',()=>{dlg.style.maxWidth=''},{once:true});
 }
 function editStock(id){
   const s=DB.stock.find(x=>x.id===id);
@@ -1677,7 +1715,7 @@ function vSales(){
   <input placeholder="Search name / mobile / chassis…" style="max-width:260px" value="${esc(salesQ)}" oninput="salesQ=this.value;salesList()">
   ${holders().length?`<select style="width:auto" onchange="salesW=this.value;salesList()"><option value="">Money with: all</option><option value="biz" ${salesW==='biz'?'selected':''}>Money with: Business</option>${holders().map(p=>`<option value="${p.id}" ${salesW===p.id?'selected':''}>Money with: ${esc(p.name)}</option>`).join('')}</select>`:''}
   <button class="btn sm" id="npBtn" style="display:none;background:#fdecec;color:var(--red);border-color:#f3b4b4" onclick="salesNP=!salesNP;salesList()"></button><button class="btn sm rep" onclick="smFrom=smTo='';saleMoney()">💰 Sale money</button><button class="btn sm rep" onclick="marginReport()">📈 Margin report</button><button class="btn sm rep2" onclick="mrFrom=mrTo='';cfReport()">💵🏦 Cash vs Finance margin</button><button class="btn plain sm" onclick="csv('sales')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('sales')">📄 PDF</button>${impBtn('sales')}${photoBtn('aiSale','Sales from bill photos (many at once)')}${CLOUD?`<button class="btn plain sm" onclick="staffEntries()">🧾 Staff entries (${FINQ.length})</button>`:''}<button class="btn" onclick="newSale()">+ New sale</button></div><div id="salesList"></div></div>`;
-  salesList(); const b=dupBanner()+finBanner(); if(b) $('#app').insertAdjacentHTML('afterbegin',b);
+  salesList(); const tw=soldTwin().length, b=dupBanner()+finBanner()+(tw?`<div class="warn" style="cursor:pointer" onclick="twinReview()">⚠ <b>${tw} sold vehicle${tw>1?'s are':' is'} still showing in stock</b> (entered twice). <u>Click to fix</u></div>`:''); if(b) $('#app').insertAdjacentHTML('afterbegin',b);
 }
 function salesList(){
   const q=salesQ.toLowerCase();
@@ -1705,7 +1743,7 @@ function saveExchange(id){
 function viewSale(id){
   const s=DB.sales.find(x=>x.id===id); if(!s) return; const due=saleDue(s);
   openDlg(`Sale #${s.inv} – ${s.name}`,`
-  <table class="svt"><tr><td class="muted">Date</td><td>${fd(s.date)}</td></tr><tr><td class="muted">Sale Challan</td><td>${esc(s.schallan)||'—'} <button class="btn plain sm" onclick="setSChallan('${s.id}')">${s.schallan?'Change':'+ Fill'}</button></td></tr><tr><td class="muted">Purchase Challan</td><td>${esc((DB.stock.find(x=>x.id===s.stockId)||{}).challan)||'—'}</td></tr><tr><td class="muted">Customer</td><td><b>${esc(s.name)}</b> ${esc(s.rel)} ${esc(s.relName)}<br>${esc(s.address)}<br>${esc(s.phone)}</td></tr>
+  <table class="svt"><tr><td class="muted">Date</td><td>${fd(s.date)}</td></tr><tr><td class="muted">Sale Challan</td><td>${esc(s.schallan)||'—'} <button class="btn plain sm" onclick="setSChallan('${s.id}')">${s.schallan?'Change':'+ Fill'}</button></td></tr><tr><td class="muted">Purchase Challan</td><td>${esc((DB.stock.find(x=>x.id===s.stockId)||{}).challan)||'—'}${soldTwin().some(r=>r.sl.id===s.id)?` <div><button class="btn sm" style="background:#fdecec;color:var(--red);border-color:#f3b4b4" onclick="twinReview()">⚠ This vehicle also shows in stock – fix</button></div>`:''}</td></tr><tr><td class="muted">Customer</td><td><b>${esc(s.name)}</b> ${esc(s.rel)} ${esc(s.relName)}<br>${esc(s.address)}<br>${esc(s.phone)}</td></tr>
   <tr><td class="muted">Vehicle</td><td>${esc(s.model)} · ${esc(s.colour)}<br><span class="mono">Ch: ${esc(s.chassis)}<br>Eng: ${esc(s.engine)} · Key: ${esc(s.key)}</span></td></tr>
   <tr><td class="muted">Price + extra</td><td>${noPrice(s)?`<b style="color:var(--red)">⚠ Price not entered</b>${saleGot(s)>0.5?`<div class="sub2">received so far ${rs(saleGot(s))}</div>`:''}<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${saleGot(s)-num(s.extra)>0.5?`<button class="btn sm" onclick="priceFromPaid('${s.id}')">Use ${rs(saleGot(s)-num(s.extra))} as price</button>`:''}<button class="btn plain sm" onclick="editSale('${s.id}')">✎ Fill price</button></div>`:`${rs(s.price)} + ${rs(s.extra)} = <b>${rs(s.total)}</b>`}</td></tr>
   <tr><td class="muted">Margin</td><td style="white-space:normal">${marginBreak(s)}</td></tr>
@@ -4313,8 +4351,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=81;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T18:43';
+const APP_NO=82;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T18:50';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
