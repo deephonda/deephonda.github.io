@@ -284,6 +284,25 @@ dialog .df{background:#fafafb;border-bottom-left-radius:16px;border-bottom-right
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn.rep{background:#fff;color:#14532d;border-color:#b7dcc3;box-shadow:none}.btn.rep:hover{background:#effaf3}
 .btn.rep2{background:#fff;color:#1e3a8a;border-color:#c3d0f5;box-shadow:none}.btn.rep2:hover{background:#f0f4ff}
+/* No. 105: compact & clean look */
+@media(min-width:701px){
+ body{font-size:14px}
+ main{padding:12px 16px}
+ .card{padding:14px 16px;margin-bottom:12px;border-radius:12px}
+ .card h2{font-size:16px;margin-bottom:10px}
+ .stats{gap:10px;margin-bottom:12px}.stat{padding:10px 12px}
+ .btn{padding:6px 12px;font-size:13.5px}
+ nav{padding:5px max(10px,calc((100% - 1400px)/2));gap:2px}
+ nav button{padding:5px 8px;font-size:13px}
+ header{padding:8px 20px}
+ header h1{font-size:28px}header h1::before{width:34px;height:34px;font-size:14px;border-radius:9px}
+ .dhero{padding:14px 18px;margin-bottom:12px}
+}
+/* quick period chips under every From / To */
+.qpbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;grid-column:1/-1;flex-basis:100%;margin:2px 0 4px}
+.qpbar .qpl{font-size:12px;color:var(--muted);font-weight:600}
+.qpbar button{border:1px solid var(--line);background:#fff;color:#444;border-radius:999px;padding:3px 11px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.qpbar button:hover{border-color:#e0b4b4;color:var(--red)}.qpbar button.on{background:var(--red);border-color:var(--red);color:#fff}
 </style>
 </head>
 <body>
@@ -360,6 +379,27 @@ const mmDef=v=>isScooter(v.model)?(num(DB.settings.mmScooter)||2000):(num(DB.set
 function mmAuto(){ let n=0;
   DB.stock.forEach(v=>{ if(v.status==='returned'||v.mm!==undefined&&v.mm!==null) return; v.mm=String(mmDef(v)); v.mmAuto=1; n++ });
   return n }
+
+/* No. 105: Today · This month · Last month · This year chips next to every From / To date pair */
+const qpD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function qpRange(k){ const t=today(), n=new Date(t+'T12:00:00'), y=+t.slice(0,4), fy=(t.slice(5,7)>='04'?y:y-1);
+  if(k==='t') return [t,t];
+  if(k==='m') return [t.slice(0,8)+'01',t];
+  if(k==='lm'){ const a=new Date(n.getFullYear(),n.getMonth()-1,1), b=new Date(n.getFullYear(),n.getMonth(),0); return [qpD(a),qpD(b)] }
+  if(k==='y') return [fy+'-04-01',t];
+  if(k==='ly') return [(fy-1)+'-04-01',fy+'-03-31'];
+}
+const QP=[['t','Today'],['m','This month'],['lm','Last month'],['y','This year'],['ly','Last year']];
+function qpPairs(){ const P=[], labs=[...document.querySelectorAll('label')].filter(l=>l.querySelector('input[type=date]'));
+  labs.forEach((l,i)=>{ if(/^\s*from\b/i.test(l.textContent)){ const n=labs[i+1]; if(n&&/^\s*to\b/i.test(n.textContent)&&n.parentElement===l.parentElement) P.push([l.querySelector('input[type=date]'),n.querySelector('input[type=date]'),n]) } }); return P }
+function qpEnhance(){ qpPairs().forEach(([f,t,tl])=>{ let b=tl.nextElementSibling; if(!b||!b.classList.contains('qpbar')){ b=document.createElement('div'); b.className='qpbar';
+    b.innerHTML='<span class="qpl">Quick:</span>'+QP.map(([k,l])=>`<button type="button" data-k="${k}" onclick="qpSet(this,'${k}')">${l}</button>`).join(''); tl.after(b) }
+  b.querySelectorAll('button').forEach(x=>{const r=qpRange(x.dataset.k); x.classList.toggle('on',f.value===r[0]&&t.value===r[1])}) }) }
+function qpSet(btn,k){ const r=qpRange(k), bar=btn.closest('.qpbar'); let P=qpPairs(), i=P.findIndex(p=>p[2].nextElementSibling===bar); if(i<0) return;
+  const fire=el=>{el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
+  P[i][0].value=r[0]; fire(P[i][0]); P=qpPairs(); if(P[i]){ P[i][1].value=r[1]; fire(P[i][1]) } setTimeout(qpEnhance,0) }
+let QPT=0; try{ new MutationObserver(()=>{clearTimeout(QPT);QPT=setTimeout(qpEnhance,60)}).observe(document.documentElement,{childList:true,subtree:true}) }catch(e){}
+document.addEventListener('change',e=>{ if(e.target&&e.target.type==='date'){clearTimeout(QPT);QPT=setTimeout(qpEnhance,60)} },true);
 function save(){
   if(STAFF){ enqNos(); staffEnqPush(); return }
   if(READONLY){ try{DB=JSON.parse(localStorage.getItem(KEY))||DB}catch(e){} toast('📴 No internet — this entry was not saved'); setTimeout(render,0); return }
@@ -3713,6 +3753,8 @@ function pdfChunks(root){
   host.remove(); return out.filter(c=>c.textContent.trim());
 }
 async function pdfMake(el,title,brand){
+  // No. 106: Hindi (Devanagari) was printing broken – any letter-spacing makes the PDF engine draw letter by letter. Hindi text gets normal spacing.
+  try{ el.style.letterSpacing='normal'; const dv=/[\u0900-\u097F]/; el.querySelectorAll('*').forEach(n=>{ if(dv.test(n.textContent)){ n.style.setProperty('letter-spacing','normal','important'); n.style.setProperty('word-break','normal','important'); n.style.setProperty('overflow-wrap','normal','important'); if(n.style.textTransform) n.style.textTransform='none' } }) }catch(e){}
   const parts=pdfChunks(el);
   const opt={margin:[8,8,12,8],image:{type:'jpeg',quality:0.92},html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},
     jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:'tr'}};
@@ -4386,7 +4428,7 @@ function reportDlg(){
   const m=today().slice(0,8)+'01';
   openDlg('📊 Report',`<form id="frp" class="grid">
     <label>From<input type="date" name="from" value="${m}"></label><label>To<input type="date" name="to" value="${today()}"></label>
-    <label class="span2">Quick<select onchange="const f=$('#frp'),t=today(),d=new Date();if(this.value==='m'){f.from.value=t.slice(0,8)+'01'}else if(this.value==='lm'){d.setDate(1);d.setMonth(d.getMonth()-1);const a=d.toISOString().slice(0,8)+'01';const e=new Date(d.getFullYear(),d.getMonth()+1,0);f.from.value=a;f.to.value=e.getFullYear()+'-'+String(e.getMonth()+1).padStart(2,'0')+'-'+String(e.getDate()).padStart(2,'0');return}else if(this.value==='t'){f.from.value=t}else if(this.value==='y'){f.from.value=(t.slice(5,7)>='04'?t.slice(0,4):String(+t.slice(0,4)-1))+'-04-01'}f.to.value=t"><option value="">— choose —</option><option value="t">Today</option><option value="m">This month</option><option value="lm">Last month</option><option value="y">This financial year</option></select></label>
+
     <p class="span2" style="margin:6px 0 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>Include</b><label style="flex-direction:row;align-items:center;gap:8px;margin:0;color:var(--red);font-size:14px;font-weight:700;cursor:pointer"><input type="checkbox" id="rpAll" style="width:auto" onchange="document.querySelectorAll('#frp input[type=checkbox]:not(#rpAll)').forEach(c=>c.checked=this.checked)"> Select all</label><a href="#" style="color:var(--red);font-size:14px;font-weight:700" onclick="document.querySelectorAll('#frp input[type=checkbox]').forEach(c=>c.checked=false);return false">☐ Deselect all</a></p>
     ${[['sum','Sales summary – model-wise',1],['list','Sales list (customer, vehicle, chassis, financer)',1],['fin','Finance – financer-wise, pending',1],['stock','Stock in hand – model & colour-wise',1],['stockl','Stock list with chassis no. & days in stock',1],['old','Exchange (old vehicles)',1],['enq','Enquiries',1],['calls','📞 Customer calls – who called, what customer said, next call',0],['dealer','🏢 Dealer ledger – purchases, payments, margin money, balance (report then shows only “Honda Chhachhrauli”)',0],['money','Prices & amounts (turn off for the company)',0]].map(([k,l,on])=>`<label class="span2" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500"><input type="checkbox" name="${k}" ${on?'checked':''} style="width:auto"> ${l}</label>`).join('')}
   </form>`,`<button class="btn plain" onclick="dlg.close()">Cancel</button><button class="btn" onclick="makeReport()">Make report</button>`);
@@ -4475,8 +4517,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=104;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T01:45';
+const APP_NO=106;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T00:45';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -4495,7 +4537,7 @@ function whoChip(){const c=$('#hWho'); if(!c) return; const on=CLOUD&&(cloudRead
   if(STAFF){ const P=MYP?[['fin','Finance'],['sale','New Sale'],['enq','Enquiries']].filter(([k])=>MYP[k]).map(x=>x[1]).join(', '):'';
     c.innerHTML=`👤 <span><b>${esc(MYNAME||me.split('@')[0])}</b> · Employee${P?` (${P})`:''}<br><span class="em">${esc(me)}</span></span>`; }
   else { const own=emList(DB.settings.ruleAdmins||'').includes(me), u=accUsers().find(x=>x.email===me);
-    c.innerHTML=`${own||!u?'👑':'⭐'} <span><b>${u?esc(u.name):'Owner'}</b> · ${own||!u?'Owner – full access':'Full access'}<br><span class="em">${esc(me)}</span></span>`; }
+    c.innerHTML=`${own||!u?'👑':'⭐'} <b>${own||!u?'Owner':esc(u.name)}</b>`; c.title=me; }   // No. 105: just "Owner" 
 }
 function setSync(s){whoChip();verLine();const ho=$('#hOut'); if(ho) ho.classList.toggle('hide',!(CLOUD&&(cloudReady||STAFF))); const hr=$('#hRep'); if(hr) hr.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady));if(s!==undefined)SYNC_ST=s;const t=syncLabel();const a=$('#sync');if(a)a.textContent=t;const b=$('#sync2');if(b)b.textContent=t}
 addEventListener('online',()=>setSync());addEventListener('offline',()=>setSync());
