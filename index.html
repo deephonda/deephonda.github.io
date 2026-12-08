@@ -452,7 +452,7 @@ function dealerCard(){
       <div class="row" style="justify-content:space-between;padding:8px 2px;background:#f6f6f4;border-radius:8px;margin-top:4px"><b>Total paid to dealer</b><b>${rs(D.A.paid)}</b></div></div>
     <div><div class="muted" style="font-weight:700;font-size:12px;text-transform:uppercase;margin-bottom:4px">⬇ What we took from dealer</div>
       ${ln(`🏍️ Vehicles purchased – ${D.n}`,D.A.purchase,D.A.noCost?`⚠ ${D.A.noCost} vehicle${D.A.noCost>1?'s':''} without purchase price – not counted`:'at purchase price',1)}
-      ${D.A.mm?ln(`🎁 Less: margin money from dealer – ${D.A.mmN} vehicle${D.A.mmN>1?'s':''}`,-D.A.mm,'dealer owes us this on each vehicle'):''}
+      ${D.A.mm?ln(`🎁 Less: margin money received / adjusted – ${D.A.mmN} vehicle${D.A.mmN>1?'s':''}`,-D.A.mm,'entered in dealer ledger'):''}${D.A.mmPend>0.5?ln(`⏳ Margin money still to come – ${D.A.mmPendN} vehicle${D.A.mmPendN>1?'s':''}`,D.A.mmPend,'not counted yet – tick “Received / adjusted” in 🤝 Dealer settlement'):''}
       <div class="row" style="justify-content:space-between;padding:10px;border-radius:10px;margin-top:10px;background:${adv?'#e0f5f3':'#fdecec'}"><span><b>Balance</b><div class="sub2">paid ${rs(D.A.paid)} − purchases ${rs(D.A.purchase)}${D.A.mm?' + margin money '+rs(D.A.mm):''}</div></span><b style="font-size:20px;color:${adv?'#0f766e':'var(--red)'}">${adv?'+ ':'− '}${rs(Math.abs(D.bal))}</b></div>
       <p class="note" style="margin:8px 0 0">${adv?'Plus = advance: the dealer is holding this much of our money.':'Minus = we still owe the dealer this amount.'} Finance money goes straight to the dealer and is counted here.</p>
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn sm rep" onclick="dealerHisab()">🤝 Dealer settlement</button><button class="btn sm" onclick="dealerReport('pdf')">📄 Dealer report PDF</button><button class="btn sm rep" onclick="mrFrom=mrTo=mrM=mrF='';marginReport()">📈 Margin report</button><button class="btn sm" onclick="purchaseRates()">🧾 Purchase rates</button><button class="btn plain sm" onclick="dealerReport('xls')">📊 Excel</button><button class="btn plain sm" onclick="accT='dealer';go('acc')">Full dealer ledger →</button></div></div></div></div>`;
@@ -461,7 +461,7 @@ function dealerCard(){
 function dealerLedger(){
   const sg=x=>x.fin||x.type!=='in'?num(x.amount):-num(x.amount), L=[];
   DB.stock.filter(s=>s.status!=='returned').forEach(v=>{L.push({date:v.date||'',type:'Purchase',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,how:num(v.cost)?'':'⚠ no purchase price'});
-    if(num(v.mm)) L.push({date:v.date||'',type:'Margin money',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:0,paid:num(v.mm),how:v.mmOk?'Dealer agreed':'Credit from dealer'})});
+    if(num(v.mm)&&v.mmOk) L.push({date:mmDate(v),type:'Margin money',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:0,paid:num(v.mm),how:'Received / adjusted'})});
   dpAll().forEach(x=>{const v=sg(x), sl=x.fin&&DB.sales.find(q=>q.id===x.saleId);
     L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – sale #${sl?sl.inv:''} ${sl?sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
       how:x.fin?'Finance company':(x.mode||'Cash'),pur:0,paid:v})});
@@ -512,13 +512,13 @@ function purchaseRates(){
 // ===== 🤝 Dealer settlement: sit with the dealer – vehicles, purchase rate, margin money, payments, final position =====
 let dhFrom='', dhTo='', dhM='', dhF='';
 const dhLive=()=>DB.stock.filter(s=>s.status!=='returned');
-const DH_F=[['','All vehicles'],['nomm','Margin money not entered'],['pend','Margin money – dealer not agreed yet'],['ok','Margin money – dealer agreed'],['nocost','Purchase rate not entered']];
+const DH_F=[['','All vehicles'],['nomm','Margin money not entered'],['pend','Margin money – still to come'],['ok','Margin money – received / adjusted'],['nocost','Purchase rate not entered']];
 function dhRows(){ return dhLive().filter(v=>(!dhFrom||(v.date||'')>=dhFrom)&&(!dhTo||(v.date||'')<=dhTo)&&(!dhM||txt(v.model)===dhM)
     &&(!dhF||(dhF==='nomm'?!num(v.mm):dhF==='pend'?num(v.mm)&&!v.mmOk:dhF==='ok'?num(v.mm)&&v.mmOk:dhF==='nocost'?!num(v.cost):true)))
   .sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.challan||'').localeCompare(String(b.challan||''),undefined,{numeric:true})) }
 function dhPays(){ return oldest(dpAll().filter(d=>(!dhFrom||(d.date||'')>=dhFrom)&&(!dhTo||(d.date||'')<=dhTo))) }
 function dhSum(){ const D=dealerBreak(), L=dhLive(), ok=L.filter(v=>num(v.mm)&&v.mmOk).reduce((a,v)=>a+num(v.mm),0);
-  return {D,n:L.length,mmT:D.A.mm,nmm:D.A.mmN,ok,pend:D.A.mm-ok,nomm:L.filter(v=>!num(v.mm)).length,noCost:D.A.noCost} }
+  return {D,n:L.length,mmT:D.A.mm,nmm:D.A.mmN,ok:D.A.mm,pend:D.A.mmPend,npend:D.A.mmPendN,nomm:L.filter(v=>!num(v.mm)).length,noCost:D.A.noCost} }
 const dhSold=v=>{const x=v.status==='sold'&&DB.sales.find(q=>q.id===v.saleId||q.stockId===v.id); return x?x:null};
 const dhPayBy=d=>d.fin?(txt((DB.sales.find(x=>x.id===d.saleId)||{}).financer)||'Finance company'):'';   // No. 88/89: partner name hidden
 function dhSet(id,k,v){
@@ -528,7 +528,16 @@ function dhSet(id,k,v){
   try{save()}catch(er){alert('⚠ NOT SAVED\n\n'+(er&&er.message||er));return}
   const w=$('#dhVeh'), y=w?w.scrollTop:0, b=$('#dlgB'), by=b?b.scrollTop:0;
   dealerHisab(); const w2=$('#dhVeh'); if(w2) w2.scrollTop=y; if($('#dlgB')) $('#dlgB').scrollTop=by;
-  toast(k==='mmOk'?(v?'✓ Marked – dealer agreed':'Unmarked'):'✓ Saved');
+  toast(k==='mmOk'?(v?'✓ Margin received / adjusted – entered in dealer ledger':'Unmarked – removed from dealer ledger'):'✓ Saved');
+}
+
+// No. 92: dealer margin received / adjusted for every vehicle in the current list – enters it in the dealer ledger on that date
+function dhRecvAll(){
+  const d=($('#dhRd')||{}).value||today(), L=dhRows().filter(v=>num(v.mm)&&!v.mmOk);
+  if(!L.length){toast('Nothing pending in this list');return}
+  const t=L.reduce((a,v)=>a+num(v.mm),0);
+  if(!confirm(`Margin money ${rs(t)} on ${L.length} vehicles – received / adjusted by dealer on ${fd(d)}?\n\nIt will be entered in the dealer ledger on this date.`)) return;
+  L.forEach(v=>v.mmOk=d); save(); dealerHisab(); toast(`✓ ${rs(t)} margin entered in dealer ledger (${fd(d)})`);
 }
 function dhFill(){
   const m=$('#dhFm').value, a=num($('#dhFa').value); if(!a){alert('Enter the margin money amount first.');return}
@@ -553,7 +562,7 @@ function dealerHisab(){
      <div style="font-size:32px;font-weight:800;line-height:1.1;color:${adv?'#0f766e':clear?'#1e7b34':'var(--red)'}">${rs(Math.abs(D.bal))}</div></div>
     <div style="margin-top:8px;font-size:14px">
      ${ln(`🏍️ Vehicles purchased – ${S.n}`,rs(D.A.purchase),S.noCost?`<span style="color:var(--amber)">⚠ ${S.noCost} vehicle${S.noCost>1?'s':''} without purchase rate – not counted</span>`:'')}
-     ${ln(`🎁 Less: margin money from dealer – ${S.nmm} vehicle${S.nmm===1?'':'s'}`,'− '+rs(S.mmT),S.nomm?`<span style="color:var(--amber)">${S.nomm} vehicle${S.nomm>1?'s':''} – margin money not entered yet</span>`:'entered on every vehicle')}
+     ${ln(`🎁 Less: margin money received / adjusted – ${S.nmm} vehicle${S.nmm===1?'':'s'}`,'− '+rs(S.mmT),S.pend>0.5?`<span style="color:var(--amber)">⏳ ${rs(S.pend)} on ${S.npend} vehicle${S.npend>1?'s':''} still to come – counted when you tick “Received / adjusted”</span>`:'all margin money received / adjusted')}
      ${ln('= Amount for vehicles',rs(D.A.purchase-S.mmT),'','font-weight:700')}
      ${ln('💵 Paid in cash',rs(R.cash))}${ln('🏛️ Paid by bank / UPI / cheque',rs(R.bank))}
      ${Object.entries(R.part).map(([k,v])=>ln('🤝 Paid by '+esc(k),rs(v),'from his own pocket')).join('')}
@@ -562,7 +571,7 @@ function dealerHisab(){
      ${ln('= Total paid to dealer',rs(D.A.paid),'','font-weight:700')}
      <div class="sub2" style="margin-top:6px">${adv?'Paid is more than the amount for vehicles – the dealer is holding our money.':clear?'Paid equals the amount for vehicles.':'Amount for vehicles is more than what we paid – this much is still to be paid.'}</div></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
-     <span class="pill in">Dealer agreed margin: ${rs(S.ok)}</span>${S.pend>0.5?`<span class="pill due">Margin not agreed yet: ${rs(S.pend)}</span>`:''}${S.nomm?`<span class="pill open">${S.nomm} without margin money</span>`:''}</div></div>
+     <span class="pill in">Margin received / adjusted: ${rs(S.ok)}</span>${S.pend>0.5?`<span class="pill due">Margin still to come: ${rs(S.pend)}</span>`:''}${S.nomm?`<span class="pill open">${S.nomm} without margin money</span>`:''}</div></div>
 
    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">
     <label style="margin:0">From<input type="date" style="width:auto" value="${dhFrom}" onchange="dhFrom=this.value;dealerHisab()"></label>
@@ -578,7 +587,12 @@ function dealerHisab(){
      <label style="margin:0">Model<select id="dhFm" style="width:auto"><option value="">All models</option>${models.map(m=>`<option>${esc(m)}</option>`).join('')}</select></label>
      <label style="margin:0">Margin money ₹<input id="dhFa" inputmode="decimal" style="width:120px"></label>
      <button class="btn sm" onclick="dhFill()">Put on vehicles that have none</button></div></details>
-   <div class="tablewrap" id="dhVeh" style="max-height:52vh"><table class="nice"><thead><tr><th>#</th><th>Purchase date</th><th>Challan</th><th>Model · colour</th><th>Chassis</th><th class="num">Purchase rate</th><th class="num">Margin money</th><th class="num">Net</th><th>Sold to</th><th>Dealer agreed</th><th></th></tr></thead><tbody>
+   ${S.pend>0.5?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin:0 0 8px;padding:8px;border:1px dashed var(--line);border-radius:10px">
+     <b style="font-size:13.5px">✓ Margin received / adjusted by dealer</b>
+     <label style="margin:0">On date<input type="date" id="dhRd" value="${today()}" style="width:auto"></label>
+     <button class="btn sm" onclick="dhRecvAll()">Mark ${L.filter(v=>num(v.mm)&&!v.mmOk).length} vehicles in this list</button>
+     <span class="sub2">or tick vehicles one by one below</span></div>`:''}
+   <div class="tablewrap" id="dhVeh" style="max-height:52vh"><table class="nice"><thead><tr><th>#</th><th>Purchase date</th><th>Challan</th><th>Model · colour</th><th>Chassis</th><th class="num">Purchase rate</th><th class="num">Margin money</th><th class="num">Net</th><th>Sold to</th><th>Received / adjusted</th><th></th></tr></thead><tbody>
    ${L.map((v,i)=>{const x=dhSold(v); return `<tr style="${!num(v.mm)?'background:#fffaf0':''}"><td class="sub2">${i+1}</td><td>${fd(v.date)}</td><td>${esc(v.challan||'—')}</td><td><b>${esc(v.model||'')}</b><div class="sub2">${esc(v.colour||'')}</div></td><td class="mono" style="font-size:12px">${esc(v.chassis||'')}</td>
      <td class="num">${inp(v,'cost',v.cost,'rate')}</td><td class="num">${inp(v,'mm',v.mm,'₹')}</td><td class="num">${num(v.cost)?rs(num(v.cost)-num(v.mm)):'—'}</td>
      <td>${x?`<a href="#" onclick="goEdit('viewSale','${x.id}','dealerHisab');return false">${esc(x.name)}</a><div class="sub2">${fd(x.date)}</div>`:'<span class="sub2">In stock</span>'}</td>
@@ -3064,11 +3078,11 @@ const dpAll=()=>DB.daybook.filter(d=>d.head===H.dealer||d.fin);
 const dpRows=()=>dpAll().filter(x=>!dpF||(dpF==='fin'?x.fin:dpF==='biz'?!x.by&&!x.fin:x.by===dpF));
 function dealerAcct(){
   const live=DB.stock.filter(s=>s.status!=='returned');
-  const purchase=live.reduce((a,s)=>a+num(s.cost),0), noCost=live.filter(s=>!num(s.cost)).length, mm=live.reduce((a,s)=>a+num(s.mm),0), mmN=live.filter(s=>num(s.mm)).length;
+  const purchase=live.reduce((a,s)=>a+num(s.cost),0), noCost=live.filter(s=>!num(s.cost)).length, mmAll=live.reduce((a,s)=>a+num(s.mm),0), mm=live.filter(s=>s.mmOk).reduce((a,s)=>a+num(s.mm),0), mmN=live.filter(s=>num(s.mm)&&s.mmOk).length, mmPendN=live.filter(s=>num(s.mm)&&!s.mmOk).length;   // No. 92: margin counts in the dealer account only after it is received / adjusted
   const sg=x=>x.fin||x.type!=='in'?num(x.amount):-num(x.amount);
   const paid=dpAll().reduce((a,x)=>a+sg(x),0);
   const by={}; dpAll().forEach(x=>{const k=x.fin?'fin':x.by||'biz'; by[k]=(by[k]||0)+sg(x)});
-  return {purchase,noCost,paid,by,mm,mmN};
+  return {purchase,noCost,paid,by,mm,mmN,mmAll,mmPend:mmAll-mm,mmPendN};
 }
 // rent & salary
 const epAll=()=>DB.daybook.filter(d=>(d.head===H.rent||d.head===H.sal)&&d.payee);
@@ -3242,9 +3256,11 @@ function ledgers(){
   return L;
 }
 const ledOf=k=>ledgers().find(l=>l.k===k);
+const mmDate=v=>/^\d{4}-\d{2}-\d{2}/.test(String(v.mmOk))?String(v.mmOk).slice(0,10):(v.date||today());
+const mmVirt=()=>DB.stock.filter(v=>v.status!=='returned'&&num(v.mm)&&v.mmOk).map(v=>({id:'mm_'+v.id,mmV:v.id,date:mmDate(v),type:'out',head:H.dealer,mode:'Adjusted',amount:num(v.mm),particulars:`Dealer margin – ${v.model||''} ${v.colour||''} · challan ${v.challan||'—'}`}));
 function ledData(l,from,to){
   let ob=0; const rows=[]; if(!l||!l.f) return {ob:0,rows:[],cb:0,dr:0,cr:0};
-  oldest([...DB.daybook]).forEach(d=>{const m=l.f(d); if(!m) return; const a=num(d.amount)*(m.dr?1:-1);
+  oldest([...DB.daybook,...(l.k==='h:'+H.dealer?mmVirt():[])]).forEach(d=>{const m=l.f(d); if(!m) return; const a=num(d.amount)*(m.dr?1:-1);
     if(d.date<from) ob+=a; else if(d.date<=to) rows.push({d,dr:m.dr?num(d.amount):0,cr:m.cr?num(d.amount):0})});
   let bal=ob; rows.forEach(r=>{bal+=r.dr-r.cr; r.bal=bal});
   return {ob,rows,cb:bal,dr:rows.reduce((a,r)=>a+r.dr,0),cr:rows.reduce((a,r)=>a+r.cr,0)};
@@ -3276,7 +3292,7 @@ function accLedger(){
 function ledTable(D,cash){
   return `<div class="tablewrap"><table class="nice"><thead><tr><th>Date</th><th>${cash?'Head':'Particulars'}</th><th>Remarks</th><th>Mode</th><th class="num">${cash?'Receipt':'Debit'}</th><th class="num">${cash?'Payment':'Credit'}</th><th class="num">Balance</th><th></th></tr></thead><tbody>
   <tr><td>${fd(ledFrom)}</td><td colspan="5"><b>Opening balance</b></td><td class="num"><b>${cash?rs(D.ob):drcr(D.ob)}</b></td><td></td></tr>
-  ${D.rows.map(r=>`<tr><td>${fd(r.d.date)}</td><td>${esc(headOf(r.d)||'—')}</td><td class="wrap" style="max-width:360px">${esc(ledText(r.d))}</td><td>${esc(r.d.mode)}</td><td class="num">${r.dr?rs(r.dr):''}</td><td class="num">${r.cr?rs(r.cr):''}</td><td class="num">${cash?rs(r.bal):drcr(r.bal)}</td><td>${editBtn(r.d)}</td></tr>`).join('')}</tbody>
+  ${D.rows.map(r=>`<tr><td>${fd(r.d.date)}</td><td>${esc(headOf(r.d)||'—')}</td><td class="wrap" style="max-width:360px">${esc(ledText(r.d))}</td><td>${esc(r.d.mode)}</td><td class="num">${r.dr?rs(r.dr):''}</td><td class="num">${r.cr?rs(r.cr):''}</td><td class="num">${cash?rs(r.bal):drcr(r.bal)}</td><td>${r.d.mmV?`<button class="btn plain sm" onclick="dealerHisab()">🤝 Margin</button>`:editBtn(r.d)}</td></tr>`).join('')}</tbody>
   <tfoot><tr class="tot"><td colspan="4">Total · Closing balance</td><td class="num">${rs(D.dr)}</td><td class="num">${rs(D.cr)}</td><td class="num">${cash?rs(D.cb):drcr(D.cb)}</td><td></td></tr></tfoot></table></div>`;
 }
 function accCash(){
@@ -3413,10 +3429,10 @@ function pdfData(which){
   if(which==='dealerhisab'){
     const S=dhSum(), D=S.D, R=D.R, L=dhRows(), P=dhPays(), adv=D.bal<-0.5;
     const tc=L.reduce((a,v)=>a+num(v.cost),0), tm=L.reduce((a,v)=>a+num(v.mm),0), pT=P.reduce((a,d)=>a+(d.fin||d.type!=='in'?num(d.amount):-num(d.amount)),0);
-    const sum=[[`Vehicles purchased (${S.n})${S.noCost?` – ${S.noCost} without purchase rate`:''}`,rs(D.A.purchase)],[`Less: margin money from dealer (${S.nmm} vehicles)`,'− '+rs(S.mmT)],['AMOUNT FOR VEHICLES',rs(D.A.purchase-S.mmT)],
+    const sum=[[`Vehicles purchased (${S.n})${S.noCost?` – ${S.noCost} without purchase rate`:''}`,rs(D.A.purchase)],[`Less: margin money received / adjusted (${S.nmm} vehicles)`,'− '+rs(S.mmT)],['AMOUNT FOR VEHICLES',rs(D.A.purchase-S.mmT)],
       ['Paid in cash',rs(R.cash)],['Paid by bank / UPI / cheque',rs(R.bank)],...Object.entries(R.part).map(([k,v])=>['Paid by '+k,rs(v)]),['Finance companies – direct to dealer',rs(D.finT)],...(R.back>0.5?[['Dealer gave back','− '+rs(R.back)]]:[]),
       ['TOTAL PAID TO DEALER',rs(D.A.paid)],[adv?'FINAL – OUR MONEY WITH DEALER':Math.abs(D.bal)<0.5?'FINAL – ACCOUNT CLEAR':'FINAL – WE HAVE TO PAY DEALER',rs(Math.abs(D.bal))],
-      ['Margin money – dealer agreed',rs(S.ok)],['Margin money – not agreed yet',rs(S.pend)],['Vehicles without margin money',String(S.nomm)]];
+      ['Margin money – received / adjusted',rs(S.ok)],['Margin money – still to come',rs(S.pend)],['Vehicles without margin money',String(S.nomm)]];
     const per=dhFrom||dhTo?`${dhFrom?fd(dhFrom):'Start'} to ${fd(dhTo||today())}`:'All dates';
     const html=pdfSec('1. Final position (full account, as on '+fd(today())+')')+pdfTable(['Particulars','Amount'],sum,null,[1])
       +pdfSec('2. Vehicles – purchase rate & margin money · '+per+(dhM?' · '+dhM:''))+pdfTable(['#','Date','Challan','Model','Colour','Chassis','Purchase rate','Margin money','Net','Sold to','Dealer agreed'],
@@ -4380,8 +4396,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=91;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T23:35';
+const APP_NO=92;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T23:50';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
