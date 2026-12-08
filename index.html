@@ -27,6 +27,7 @@ header{background:var(--red);color:#fff;padding:12px 16px;display:flex;align-ite
 header h1{font-size:34px;margin:0;font-weight:800;letter-spacing:.5px;line-height:1.1;text-shadow:0 1px 2px rgba(0,0,0,.2)}@media(max-width:700px){header h1{font-size:26px}header>div:first-child{padding-left:4px!important}}
 header .sub{font-size:12px;opacity:.85}
 header .grow{flex:1}
+@media(min-width:1100px){header{position:relative;min-height:96px}header>div:first-child{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding-left:0!important;text-align:center;z-index:1;pointer-events:none}header>div:first-child *{pointer-events:auto}header h1{justify-content:center}}
 .hact{display:flex;gap:6px;flex-wrap:nowrap;margin-left:auto}
 .hact .hb{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:9px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .hact .hb:hover{background:#fff;color:var(--red)}
@@ -1108,6 +1109,12 @@ function vDash(){
 
 /* ---------- stock ---------- */
 let stockQ='', stockF='in', stSel=new Set();
+// No. 93: stock search – customer name, mobile, purchase challan, sale challan, receipt no., chassis, engine, key, model, colour.
+// While searching, all vehicles are searched (in stock, sold and returned).
+const stHay=s=>{const sl=s.saleId&&DB.sales.find(x=>x.id===s.saleId); return [s.chassis,s.engine,s.model,s.colour,s.key,s.challan,'pc '+(s.challan||''),
+  sl&&sl.name,sl&&sl.relName,sl&&sl.phone,sl&&sl.schallan,sl&&('sc '+(sl.schallan||'')),sl&&('#'+sl.inv)].filter(Boolean).join(' | ').toLowerCase()};
+const stHit=(s,q)=>{q=q.trim(); const h=stHay(s); return h.includes(q)||(!/^(sc|pc)\s/.test(q)&&q.split(/\s+/).filter(Boolean).every(w=>h.includes(w)))};
+function stSearch(v){ stockQ=v; const a=$('#sq'), b=$('#sqTop'); if(a&&a.value!==v)a.value=v; if(b&&b.value!==v)b.value=v; stockList() }
 function stockSummary(){
   const inS=DB.stock.filter(isIn);
   if(!inS.length) return '<div class="empty">No vehicles in stock yet.</div>';
@@ -1120,6 +1127,10 @@ function stockSummary(){
 function vStock(){
   const S=DB.settings;
   $('#app').innerHTML=`
+  <div class="card" style="padding:12px 16px"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+    <b style="font-size:16px">🔍 Find vehicle</b>
+    <input id="sqTop" type="search" placeholder="Customer name · mobile · purchase challan · sale challan · chassis · engine · key" style="flex:1;min-width:240px" value="${esc(stockQ)}" oninput="stSearch(this.value)" onkeydown="if(event.key==='Enter'){const t=$('#stockList');if(t)t.scrollIntoView({behavior:'smooth'})}">
+    <span class="sub2">Searches in-stock, sold and returned vehicles · results show in the Stock register below</span></div></div>
   <div class="card"><div class="row" style="margin-bottom:12px"><h2 class="grow" style="margin:0">Add vehicle to stock (inward)</h2>
     <label class="btn">📷 Fill from challan photo<input type="file" accept="image/*,.pdf,application/pdf" multiple class="hide" onchange="aiChallan([...this.files]);this.value=''"></label></div>
   <form id="fStock" class="grid" onsubmit="addStock(event)">
@@ -1136,7 +1147,7 @@ function vStock(){
   <div class="card"><div class="row" style="margin-bottom:12px">
     <h2 class="grow" style="margin:0">Stock register</h2><button class="btn plain sm" onclick="purchaseRates()">🧾 Purchase rates</button><button class="btn plain sm" onclick="mrFrom=mrTo=mrM=mrF='';marginReport()">📈 Margin (bought vs sold)</button>
     <select id="sf" style="width:auto" onchange="stockF=this.value;stockList()"><option value="in">In stock</option><option value="sold">Sold</option><option value="returned">Returned</option><option value="all">All</option></select>
-    <input id="sq" placeholder="Search chassis / engine / model…" style="max-width:260px" value="${esc(stockQ)}" oninput="stockQ=this.value;stockList()">
+    <input id="sq" placeholder="Search name / challan / chassis…" style="max-width:260px" value="${esc(stockQ)}" oninput="stSearch(this.value)">
     <button class="btn plain sm" onclick="csv('stock')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('stock')">📄 PDF</button>
     ${impBtn('stock')}${(n=>n?`<button class="btn sm" onclick="dupReview()">🧹 Remove duplicates (${n})</button>`:'')(dupPlan().remove.length)}
   </div><div id="stockList"></div></div>
@@ -1146,7 +1157,7 @@ function vStock(){
 }
 function stockList(){
   const q=stockQ.toLowerCase();
-  const rows=DB.stock.filter(s=>(stockF==='all'||(stockF==='sold'?s.status==='sold':stockF==='returned'?s.status==='returned':isIn(s)))&&(!q||[s.chassis,s.engine,s.model,s.colour,s.key,s.challan].join(' ').toLowerCase().includes(q)))
+  const rows=DB.stock.filter(s=>(q?stHit(s,q):(stockF==='all'||(stockF==='sold'?s.status==='sold':stockF==='returned'?s.status==='returned':isIn(s)))))
     .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.created-a.created);
   const ids=new Set(DB.stock.map(s=>s.id)); [...stSel].forEach(id=>{if(!ids.has(id))stSel.delete(id)});
   const allOn=rows.length&&rows.every(s=>stSel.has(s.id));
@@ -1186,7 +1197,7 @@ function undoReturn(id){
   const o=DB.stock.find(x=>x.id===id); o.status='in'; delete o.returnDate; delete o.returnReason; delete o.returnChallan; delete o.replacedBy;
   save(); dlg.close(); render(); toast('Vehicle back in stock');
 }
-function stockRows(){const q=stockQ.toLowerCase();return DB.stock.filter(s=>(stockF==='all'||(stockF==='sold'?s.status==='sold':stockF==='returned'?s.status==='returned':isIn(s)))&&(!q||[s.chassis,s.engine,s.model,s.colour,s.key,s.challan].join(' ').toLowerCase().includes(q)))}
+function stockRows(){const q=stockQ.toLowerCase();return DB.stock.filter(s=>(q?stHit(s,q):(stockF==='all'||(stockF==='sold'?s.status==='sold':stockF==='returned'?s.status==='returned':isIn(s)))))}
 function stDeleteAll(){
   const rows=stockRows(), sold=rows.filter(s=>s.status==='sold'&&s.saleId&&DB.sales.some(z=>z.id===s.saleId)), del=rows.filter(s=>!sold.includes(s));
   if(!del.length){alert(rows.length?'All vehicles in this list are sold — they cannot be deleted.':'There are no vehicles in the list.');return}
@@ -4396,8 +4407,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=92;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T23:50';
+const APP_NO=93;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T23:59';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
