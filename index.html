@@ -2475,6 +2475,19 @@ function enqIs(e,k){ switch(k){ case 'All':return true; case 'Due':return e.stat
 function enqInP(e,k){ if(!enqFrom&&!enqTo) return true; const f=enqFrom||'0000', t=enqTo||'9999';
   return k==='Talked'?(e.calls||[]).some(c=>c.date>=f&&c.date<=t):(e.date||'')>=f&&(e.date||'')<=t }
 function enqCnt(k){ return DB.enquiries.filter(e=>enqIs(e,k)&&enqInP(e,k)).length }
+// No. 108: follow-up report for the staff – who was talked to, what he said earlier and now, whom not to call
+function enqFU(){
+  const k0=enqF; enqF='All'; const L=enqRows().slice().sort((a,b)=>(a.no||0)-(b.no||0)), C=e=>e.calls||[]; enqF=k0;   // whole list, only period + search apply
+  const said=c=>c?fd(c.date)+': '+saidL(c.said)+(c.note?' – '+c.note:''):'';
+  const old=e=>txt(e.notes||e.lastSaid||'');
+  const row=e=>{const c=C(e), l=c[c.length-1], p=c[c.length-2];
+    return [eNo(e),fd(e.date),e.name||'',e.phone||'',e.model||'',p?said(p):(c.length?txt(e.notes||''):old(e)),l?said(l):'',String(c.length||''),e.status==='Open'&&e.followUp?fd(e.followUp):'']};
+  const G=[['1. Talked to – follow up (hope of Yes)',e=>e.status==='Open'&&C(e).length&&enqLast(e)!=='off'],
+    ['2. Not called yet – call them',e=>e.status==='Open'&&!C(e).length],
+    ['3. Do not call – not interested / bought elsewhere / wrong or switched-off number',e=>e.status==='Lost'||(e.status==='Open'&&enqLast(e)==='off')],
+    ['4. Bought / booked',e=>e.status==='Sold']];
+  return G.map(([t,f])=>({t,rows:L.filter(f).map(row)})) }
+const ENQFU_H=['No.','Enquiry date','Name','Mobile','Wants','Earlier he said','Now he says (last call)','Calls','Next call'];
 function enqPeriod(){ return [enqFrom||enqTo?`${enqFrom?fd(enqFrom):'start'} to ${enqTo?fd(enqTo):'today'}`:'',enqQ?`search “${enqQ}”`:''].filter(Boolean).join(' · ') }
 function enqSetM(m){ enqM=m; if(m){enqFrom=m+'-01'; const d=new Date(+m.slice(0,4),+m.slice(5,7),0); enqTo=m+'-'+String(d.getDate()).padStart(2,'0')} else if(m===''){enqFrom='';enqTo=''} vEnq() }
 // What the customer said on the phone – one choice from this list (+ a note), and when to call again.
@@ -3037,7 +3050,7 @@ function vEnq(){
   if(enqNos()) save();
   $('#app').innerHTML=`${talkCard()}${callsCard()}<div class="card"><div class="row" style="margin-bottom:12px"><h2 class="grow" style="margin:0">New enquiry</h2>${STAFF?'':photoBtn('aiEnq','Enquiries from photo (many at once)')}</div>${enqForm()}<div style="margin-top:10px"><button class="btn" onclick="saveEnq()">Save enquiry</button></div></div>
   <div class="card"><div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0">Enquiry register</h2>
-  ${STAFF?'':`<button class="btn plain sm" onclick="csv('enquiries')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('enquiries')">📄 PDF</button>`}<span id="enqDelBtn"></span></div>
+  ${STAFF?'':`<button class="btn plain sm" onclick="csv('enquiries')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('enquiries')">📄 PDF</button><button class="btn sm" title="Who was talked to, what he said earlier and now, whom not to call" onclick="pdfExport('enqFU')">📋 Follow-up list PDF</button><button class="btn plain sm" onclick="csv('enqFU')">📊 Follow-up Excel</button>`}<span id="enqDelBtn"></span></div>
   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
     <label style="margin:0">Show<select style="width:auto;font-weight:600" onchange="enqF=this.value;vEnq()">${ENQF.map(([k,l])=>`<option value="${k}" ${k===enqF?'selected':''}>${l} (${enqCnt(k)})</option>`).join('')}</select></label>
     <label style="margin:0">Month<select style="width:auto" onchange="enqSetM(this.value)"><option value="">All months</option>${[...new Set([today().slice(0,7),...DB.enquiries.map(e=>(e.date||'').slice(0,7)).filter(Boolean)])].sort().reverse().map(m=>`<option value="${m}" ${m===enqM?'selected':''}>${mLabel(m)}</option>`).join('')}</select></label>
@@ -3157,6 +3170,7 @@ function csv(which){
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
     dealerLedger:[['date','type','part','ref','how','pur','chg','mm','net','paid','bal'],()=>dealerLedger().map(r=>({...r,net:r.pur?r.pur-(r.mm||0):''}))],
     rates:[['model','effectiveFrom','effectiveTo','purchaseRate','vehicles','changeVsPrevious','remarks'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,effectiveFrom:r.from,effectiveTo:i===g.P.length-1?'Current':r.to,purchaseRate:r.rate,vehicles:r.n,changeVsPrevious:i?r.rate-g.P[i-1].rate:'',remarks:i?(r.rate>g.P[i-1].rate?'Increased':'Decreased'):'Opening rate'})),...(g.P.length>1?[{model:k,effectiveFrom:'',effectiveTo:'',purchaseRate:'',vehicles:'',changeVsPrevious:g.diff,remarks:'Net change: '+g.first.rate+' to '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,remarks:'Purchase rate not entered'}]:[])])],
+    enqFU:[['list','no','date','name','mobile','wants','earlier','now','calls','next'],()=>enqFU().flatMap(g=>g.rows.map(r=>{const o={list:g.t};['no','date','name','mobile','wants','earlier','now','calls','next'].forEach((k,i)=>o[k]=r[i]);return o}))],
     callsR:[['date','time','enq','name','mobile','model','said','note','next','by'],()=>callRows(enqFrom||'0000',enqTo||today())],
     calls:[['date','time','enq','name','mobile','model','said','note','next','by'],()=>{const D=talkDay||today();return callRows(D,D)}],
     dealerhisab:[['date','challan','model','colour','chassis','engine','purchaseRate','marginMoney','net','soldTo','remarks'],()=>dhRows().map(v=>{const x=dhSold(v);return {date:v.date,challan:v.challan||'',model:v.model||'',colour:v.colour||'',chassis:v.chassis||'',engine:v.engine||'',purchaseRate:num(v.cost)||'',marginMoney:num(v.mm)||'',net:num(v.cost)?num(v.cost)-num(v.mm):'',soldTo:x?x.name:'',remarks:dhRemark(v)}})],
@@ -3670,6 +3684,10 @@ function pdfData(which){
       rows:rows.map(d=>[fd(d.date),headOf(d),[d.particulars,dayDesc(d),d.by&&!(headOf(d)===H.dealer&&d.type==='out')?(d.type==='in'?'kept by ':'paid by ')+pName(d.by):d.old?'old entry':''].filter(Boolean).join(' · '),d.mode,d.type==='in'?rs(d.amount):'',d.type==='out'?rs(d.amount):'']),
       foot:[['','','Total','',rs(tin),rs(tout)]]};
   }
+  if(which==='enqFU'){ const G=enqFU(), n=G.reduce((a,g)=>a+g.rows.length,0);
+    return {title:'Enquiry Follow-up List',sub:[enqPeriod()||'All dates',n+' customers'].join(' · '),noFoot:1,rows:[],
+      html:pdfTable(['','Customers'],G.map(g=>[g.t.replace(/^\d\. /,''),String(g.rows.length)]),[['Total',String(n)]],[1])
+        +G.filter(g=>g.rows.length).map(g=>pdfSec(g.t+' · '+g.rows.length)+pdfTable(ENQFU_H,g.rows,null,[7])).join('')}; }
   if(which==='enquiries'){
     const rows=enqRows();
     return {title:'Enquiry Register',sub:[enqFL(enqF),enqPeriod()].filter(Boolean).join(' · '),
@@ -3803,7 +3821,7 @@ async function pdfExport(which){
   el.style.cssText='font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;color:#111;width:1040px;background:#fff;padding:0;margin:0;box-sizing:border-box';
   el.innerHTML=pdfHead(D)+(D.html?D.html:`${D.pre2?pdfSec(D.preTitle2||'')+pdfTable(D.pre2.head,D.pre2.rows,null,D.pre2.num):''}${D.pre?(D.pre.head.length>2||!/summary/i.test(D.pre.head[0])?pdfSec(D.preTitle||'Summary'):'<div style="height:6px"></div>')+pdfTable(D.pre.head,D.pre.rows,null,D.pre.num):''}
     ${D.pre&&D.rows.length?pdfSec(D.mainTitle||'Details'):''}${D.rows.length?pdfTable(D.head,D.rows,D.foot,D.num||[]):'<p style="font-size:11px;color:#666">No entries for the selected filters.</p>'}`)
-    +`<div style="margin-top:14px;font-size:8.5px;color:#888;border-top:1px solid #eee;padding-top:4px">This is a computer-generated report from ${esc(DB.settings.name)} Showroom Manager.</div>`;
+    +(D.noFoot?'':`<div style="margin-top:14px;font-size:8.5px;color:#888;border-top:1px solid #eee;padding-top:4px">This is a computer-generated report from ${esc(DB.settings.name)} Showroom Manager.</div>`);
   toast('⏳ Creating PDF…');
   try{await loadPDF()}catch(e){alert('Internet is needed to create a PDF. Check your connection and try again.');return}
   try{
@@ -4536,8 +4554,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=107;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T01:15';
+const APP_NO=108;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T01:45';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
