@@ -389,7 +389,7 @@ function qpRange(k){ const t=today(), n=new Date(t+'T12:00:00'), y=+t.slice(0,4)
   if(k==='y') return [fy+'-04-01',t];
   if(k==='ly') return [(fy-1)+'-04-01',fy+'-03-31'];
 }
-const QP=[['t','Today'],['m','This month'],['lm','Last month'],['y','This year'],['ly','Last year']];
+const QP=[['t','Today'],['m','This month'],['lm','Last month'],['y','This financial year'],['ly','Last financial year']];
 function qpPairs(){ const P=[], labs=[...document.querySelectorAll('label')].filter(l=>l.querySelector('input[type=date]'));
   labs.forEach((l,i)=>{ if(/^\s*from\b/i.test(l.textContent)){ const n=labs[i+1]; if(n&&/^\s*to\b/i.test(n.textContent)&&n.parentElement===l.parentElement) P.push([l.querySelector('input[type=date]'),n.querySelector('input[type=date]'),n]) } }); return P }
 function qpEnhance(){ qpPairs().forEach(([f,t,tl])=>{ let b=tl.nextElementSibling; if(!b||!b.classList.contains('qpbar')){ b=document.createElement('div'); b.className='qpbar';
@@ -2459,10 +2459,22 @@ function enqNos(){
 const eNo=e=>e.no?'E-'+e.no:'';
 function enqRows(){
   const q=enqQ.trim().toLowerCase(), qn=q.replace(/^e-?/,''), qd=q.replace(/\D/g,'');
-  return DB.enquiries.filter(e=>(enqF==='All'||e.status===enqF)&&(!enqFrom||(e.date||'')>=enqFrom)&&(!enqTo||(e.date||'')<=enqTo)
+  return DB.enquiries.filter(e=>enqIs(e,enqF)&&enqInP(e,enqF)
     &&(!q||String(e.no)===qn||(e.name||'').toLowerCase().includes(q)||(qd.length>=4&&String(e.phone||'').replace(/\D/g,'').includes(qd))||(e.model||'').toLowerCase().includes(q)))
     .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.no||0)-(a.no||0));
 }
+// No. 107: Show dropdown – all / pending / talked / yes / no / to remove … with counts
+const ENQF=[['All','All enquiries'],['Open','Pending – yet to buy'],['Due','Call date passed (to call)'],['Talked','Talked to (calls in period)'],['NotCalled','Not called yet'],
+  ['Sold','Yes – bought / booked'],['Lost','No – not interested / bought elsewhere'],['Remove','To remove – switched off / wrong no.'],['NoAns','Did not pick up']];
+const enqFL=k=>(ENQF.find(x=>x[0]===k)||[,k])[1];
+const enqLast=e=>{const C=e.calls||[];return C.length?C[C.length-1].said:''};
+function enqIs(e,k){ switch(k){ case 'All':return true; case 'Due':return e.status==='Open'&&e.followUp&&e.followUp<=today();
+  case 'Talked':return (e.calls||[]).length>0; case 'NotCalled':return e.status==='Open'&&!(e.calls||[]).length;
+  case 'Remove':return e.status==='Open'&&enqLast(e)==='off'; case 'NoAns':return e.status==='Open'&&enqLast(e)==='noans'; default:return e.status===k } }
+// period: “Talked to” looks at the call dates, everything else at the enquiry date
+function enqInP(e,k){ if(!enqFrom&&!enqTo) return true; const f=enqFrom||'0000', t=enqTo||'9999';
+  return k==='Talked'?(e.calls||[]).some(c=>c.date>=f&&c.date<=t):(e.date||'')>=f&&(e.date||'')<=t }
+function enqCnt(k){ return DB.enquiries.filter(e=>enqIs(e,k)&&enqInP(e,k)).length }
 function enqPeriod(){ return [enqFrom||enqTo?`${enqFrom?fd(enqFrom):'start'} to ${enqTo?fd(enqTo):'today'}`:'',enqQ?`search “${enqQ}”`:''].filter(Boolean).join(' · ') }
 function enqSetM(m){ enqM=m; if(m){enqFrom=m+'-01'; const d=new Date(+m.slice(0,4),+m.slice(5,7),0); enqTo=m+'-'+String(d.getDate()).padStart(2,'0')} else if(m===''){enqFrom='';enqTo=''} vEnq() }
 // What the customer said on the phone – one choice from this list (+ a note), and when to call again.
@@ -3027,13 +3039,15 @@ function vEnq(){
   <div class="card"><div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0">Enquiry register</h2>
   ${STAFF?'':`<button class="btn plain sm" onclick="csv('enquiries')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('enquiries')">📄 PDF</button>`}<span id="enqDelBtn"></span></div>
   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
-    <label style="margin:0">Status<select style="width:auto" onchange="enqF=this.value;vEnq()">${opts(['Open','Sold','Lost','All'],enqF)}</select></label>
+    <label style="margin:0">Show<select style="width:auto;font-weight:600" onchange="enqF=this.value;vEnq()">${ENQF.map(([k,l])=>`<option value="${k}" ${k===enqF?'selected':''}>${l} (${enqCnt(k)})</option>`).join('')}</select></label>
     <label style="margin:0">Month<select style="width:auto" onchange="enqSetM(this.value)"><option value="">All months</option>${[...new Set([today().slice(0,7),...DB.enquiries.map(e=>(e.date||'').slice(0,7)).filter(Boolean)])].sort().reverse().map(m=>`<option value="${m}" ${m===enqM?'selected':''}>${mLabel(m)}</option>`).join('')}</select></label>
     <label style="margin:0">From<input type="date" style="width:auto" value="${enqFrom}" onchange="enqFrom=this.value;enqM='';vEnq()"></label>
     <label style="margin:0">To<input type="date" style="width:auto" value="${enqTo}" onchange="enqTo=this.value;enqM='';vEnq()"></label>
     <label style="margin:0;flex:1;min-width:200px">Find (enquiry no. / name / mobile)<input id="enqQ" placeholder="e.g. 35 or E-35 or Rohit or 98172" value="${esc(enqQ)}" oninput="enqQ=this.value;enqList()"></label>
     ${enqFrom||enqTo||enqQ?'<button class="btn plain sm" onclick="enqM=enqFrom=enqTo=enqQ=\'\';vEnq()">✕ Clear</button>':''}
-  </div><div id="enqList"></div></div>`;
+  </div><div class="row" style="gap:6px;flex-wrap:wrap;margin:-4px 0 10px">${ENQF.map(([k,l])=>`<button class="btn ${k===enqF?'':'plain'} sm" onclick="enqF='${k}';vEnq()">${l.split(' – ')[0].split(' (')[0]} <b style="margin-left:3px">${enqCnt(k)}</b></button>`).join('')}</div>
+  ${STAFF?'':`<div class="row" style="gap:6px;flex-wrap:wrap;margin:0 0 10px;align-items:center"><span class="muted" style="font-size:13px">📞 Calls made ${enqFrom||enqTo?esc(enqPeriod().split(' · ')[0]):'(all dates)'}: <b>${callRows(enqFrom||'0000',enqTo||'9999').length}</b></span><button class="btn plain sm" onclick="pdfExport('callsR')">📄 Calls PDF</button><button class="btn plain sm" onclick="csv('callsR')">📊 Calls Excel</button></div>`}
+  <div id="enqList"></div></div>`;
   enqList(); hiApply($('#app'));
 }
 function enqList(){
@@ -3049,7 +3063,7 @@ function delEnq(id){
 }
 function delEnqAll(){
   const L=enqRows(); if(!L.length) return;
-  const what=(enqF==='All'?'ALL':`all ${enqF.toUpperCase()}`)+(enqPeriod()?` (${enqPeriod()})`:'');
+  const what=(enqF==='All'?'ALL':`“${enqFL(enqF)}”`)+(enqPeriod()?` (${enqPeriod()})`:'');
   if(!confirm(`⚠ Delete ${what} enquiries?\n\n${L.length} enquir${L.length===1?'y':'ies'} will be deleted permanently, with their call history.\nThis cannot be undone.`)) return;
   const code=String(10+Math.floor(Math.random()*90));
   const t=prompt(`To confirm, type this number:  ${code}\n(${L.length} enquir${L.length===1?'y':'ies'} will be deleted)`);
@@ -3143,6 +3157,7 @@ function csv(which){
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
     dealerLedger:[['date','type','part','ref','how','pur','chg','mm','net','paid','bal'],()=>dealerLedger().map(r=>({...r,net:r.pur?r.pur-(r.mm||0):''}))],
     rates:[['model','effectiveFrom','effectiveTo','purchaseRate','vehicles','changeVsPrevious','remarks'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,effectiveFrom:r.from,effectiveTo:i===g.P.length-1?'Current':r.to,purchaseRate:r.rate,vehicles:r.n,changeVsPrevious:i?r.rate-g.P[i-1].rate:'',remarks:i?(r.rate>g.P[i-1].rate?'Increased':'Decreased'):'Opening rate'})),...(g.P.length>1?[{model:k,effectiveFrom:'',effectiveTo:'',purchaseRate:'',vehicles:'',changeVsPrevious:g.diff,remarks:'Net change: '+g.first.rate+' to '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,remarks:'Purchase rate not entered'}]:[])])],
+    callsR:[['date','time','enq','name','mobile','model','said','note','next','by'],()=>callRows(enqFrom||'0000',enqTo||today())],
     calls:[['date','time','enq','name','mobile','model','said','note','next','by'],()=>{const D=talkDay||today();return callRows(D,D)}],
     dealerhisab:[['date','challan','model','colour','chassis','engine','purchaseRate','marginMoney','net','soldTo','remarks'],()=>dhRows().map(v=>{const x=dhSold(v);return {date:v.date,challan:v.challan||'',model:v.model||'',colour:v.colour||'',chassis:v.chassis||'',engine:v.engine||'',purchaseRate:num(v.cost)||'',marginMoney:num(v.mm)||'',net:num(v.cost)?num(v.cost)-num(v.mm):'',soldTo:x?x.name:'',remarks:dhRemark(v)}})],
     salemoney:[['date','challan','customer','model','dealTotal','downPaymentCash','online','finance','financer','oldBike','balance','moneyWith'],()=>smRows().map(r=>({date:r.x.date,challan:r.x.schallan||'',customer:r.x.name,model:r.x.model,dealTotal:saleTotal(r.x),downPaymentCash:r.cash,online:r.onl,finance:num(r.x.finance)||'',financer:finName(r.x.financer),oldBike:num(r.x.exchangeValue)||'',balance:r.bal>0.5?Math.round(r.bal):'',moneyWith:Object.entries(r.w).map(([k,v])=>k+' '+Math.round(v)).join(' | ')}))],
@@ -3542,6 +3557,10 @@ function pdfData(which){
       +pdfSec('3. Money paid to dealer · '+per)+pdfTable(['Date','Paid by','Mode','Particulars','UTR / Cheque','Amount'],P.map(d=>[fd(d.date),dhPayBy(d),d.fin?'Finance':d.mode||'Cash',d.particulars||headOf(d),d.ref||'',(d.type==='in'&&!d.fin?'− ':'')+rs(d.amount)]),[['','','','','Total',rs(pT)]],[5]);
     return {brand:'hc',title:'Dealer Settlement – '+(DB.settings.dealerName||'Dealer'),sub:(adv?'Our money with dealer ':Math.abs(D.bal)<0.5?'Account clear ':'To pay dealer ')+rs(Math.abs(D.bal))+' · as on '+fd(today()),html,rows:[]};
   }
+  if(which==='callsR'){ const f=enqFrom||'0000', t=enqTo||today(), L=callRows(f,t);
+    return {title:'Customer Calls',sub:(enqFrom?fd(enqFrom):'Start')+' to '+fd(t)+' · '+L.length+' call'+(L.length===1?'':'s'),pre:{head:['Summary',''],num:[1],rows:callSum(L)},mainTitle:'Calls',
+      head:['Date','Time','Customer','Mobile','Model wanted','What customer said','Note','Next call','Called by'],
+      rows:L.map(r=>[fd(r.date),r.time,r.name+' ('+r.enq+')',r.mobile,r.model,r.said,r.note,r.next?fd(r.next):'',r.by])}; }
   if(which==='calls'){ const D=talkDay||today(), L=callRows(D,D);
     return {title:'Customer Calls',sub:fd(D)+' · '+L.length+' call'+(L.length===1?'':'s'),pre:{head:['Summary',''],num:[1],rows:callSum(L)},mainTitle:'Calls',
       head:['Time','Customer','Mobile','Model wanted','What customer said','Note','Next call','Called by'],
@@ -3653,7 +3672,7 @@ function pdfData(which){
   }
   if(which==='enquiries'){
     const rows=enqRows();
-    return {title:'Enquiry Register',sub:[enqF==='All'?'All enquiries':enqF,enqPeriod()].filter(Boolean).join(' · '),
+    return {title:'Enquiry Register',sub:[enqFL(enqF),enqPeriod()].filter(Boolean).join(' · '),
       head:['No.','Date','Name','Mobile','Model wanted','Old vehicle','Next call','Status','Last time he said','Notes'],
       rows:rows.map(e=>{const o=saidOf(e), c=(e.calls||[]).length; return [eNo(e),fd(e.date),e.name,e.phone,e.model,e.exchange,fd(e.followUp),e.status,o.k==='none'?'':(o.guess?'':saidL(o.k)+(o.note?' – '+o.note:''))+(c?` (${c} call${c>1?'s':''})`:''),e.notes]}),foot:[['','','Total: '+rows.length]]};
   }
@@ -4517,8 +4536,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=106;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T00:45';
+const APP_NO=107;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T01:15';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
