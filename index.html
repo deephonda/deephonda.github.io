@@ -2542,6 +2542,14 @@ function callEditSave(eid,i){
   Object.assign(c,{said:d.said,note:txt(d.note),next:closes?'':d.next}); if(!STAFF&&d.date) c.date=d.date; if(!STAFF&&d.by!==undefined) c.by=d.by;
   e.calls.sort((a,b)=>(a.date+(a.t||'')).localeCompare(b.date+(b.t||''))); callRecalc(e); save(); dlg.close(); render(); toast('Call changed');
 }
+// No. 104: customer calls report (day or date range) – PDF, Excel and inside 📊 Report
+function callRows(from,to){ const C=[];
+  DB.enquiries.forEach(e=>(e.calls||[]).forEach(c=>{ if(c.date>=from&&c.date<=to) C.push({c,e}) }));
+  const nm=em=>em?(typeof whoName==='function'?whoName(em):String(em).split('@')[0]):'Office';
+  C.sort((a,b)=>(a.c.date+(a.c.t||'')).localeCompare(b.c.date+(b.c.t||'')));
+  return C.map(({c,e})=>({date:c.date,time:c.t||'',enq:eNo(e),name:e.name||'',mobile:e.phone||'',model:e.model||'',said:saidL(c.said),k:c.said,note:c.note||'',next:c.next||'',by:nm(c.by)})) }
+function callSum(L){ const n=f=>L.filter(f).length, per={}; L.forEach(r=>per[r.by]=(per[r.by]||0)+1);
+  return [['Calls',String(L.length)],['👍 Positive',String(n(r=>['visit','finance','price','family','callback'].includes(r.k)))],['📵 No answer / switched off',String(n(r=>['noans','off'].includes(r.k)))],['✅ Booked',String(n(r=>r.k==='booked'))],['👎 Lost',String(n(r=>['elsewhere','noint'].includes(r.k)))],...Object.entries(per).map(([k,v])=>['Called by '+k,String(v)])] }
 function talkCard(){
   const D=talkDay||today(), isT=D===today(), C=[];
   DB.enquiries.forEach(e=>(e.calls||[]).forEach((c,i)=>{if(c.date===D)C.push({...c,e,i})}));
@@ -2553,7 +2561,7 @@ function talkCard(){
   const box=(v,l,c)=>`<div style="flex:1;min-width:92px;background:${c};border-radius:12px;padding:10px 12px"><div style="font-size:24px;font-weight:800;line-height:1.1">${v}</div><div style="font-size:12px;color:#555;font-weight:600">${l}</div></div>`;
   return `<div class="card" style="border:2px solid #1a56c4"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
     <h2 style="margin:0">🗣️ ${isT?'Talked today':'Talked on '+fd(D)} <span class="muted" style="font-weight:400;font-size:15px">· ${C.length} customer${C.length===1?'':'s'}</span></h2>
-    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" onclick="newCallDlg()">➕ New call</button>${STAFF?'':photoBtn('aiCalls','Calls from photo')}${tab==='enq'||STAFF?langBtn():''}<button class="btn plain sm" onclick="talkDay=(d=>{d.setDate(d.getDate()-1);return d.toISOString().slice(0,10)})(new Date(talkDay||today()));render()">◀</button>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" onclick="newCallDlg()">➕ New call</button>${STAFF?'':`<button class="btn plain sm" onclick="pdfExport('calls')">📄 PDF</button><button class="btn plain sm" onclick="csv('calls')">📊 Excel</button>`}${STAFF?'':photoBtn('aiCalls','Calls from photo')}${tab==='enq'||STAFF?langBtn():''}<button class="btn plain sm" onclick="talkDay=(d=>{d.setDate(d.getDate()-1);return d.toISOString().slice(0,10)})(new Date(talkDay||today()));render()">◀</button>
       <input type="date" value="${D}" max="${today()}" style="width:auto" onchange="talkDay=this.value>=today()?'':this.value;render()">
       ${isT?'':`<button class="btn plain sm" onclick="talkDay=(d=>{d.setDate(d.getDate()+1);const k=d.toISOString().slice(0,10);return k>=today()?'':k})(new Date(talkDay));render()">▶</button><button class="btn sm" onclick="talkDay='';render()">Today</button>`}</div></div>
   ${C.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
@@ -3095,6 +3103,7 @@ function csv(which){
     pending:[['kind','group','party','phone','detail','date','days','amount'],()=>pendingRows()],
     dealerLedger:[['date','type','part','ref','how','pur','chg','mm','net','paid','bal'],()=>dealerLedger().map(r=>({...r,net:r.pur?r.pur-(r.mm||0):''}))],
     rates:[['model','effectiveFrom','effectiveTo','purchaseRate','vehicles','changeVsPrevious','remarks'],()=>prPeriods(prRows()).flatMap(([k,g])=>[...g.P.map((r,i)=>({model:k,effectiveFrom:r.from,effectiveTo:i===g.P.length-1?'Current':r.to,purchaseRate:r.rate,vehicles:r.n,changeVsPrevious:i?r.rate-g.P[i-1].rate:'',remarks:i?(r.rate>g.P[i-1].rate?'Increased':'Decreased'):'Opening rate'})),...(g.P.length>1?[{model:k,effectiveFrom:'',effectiveTo:'',purchaseRate:'',vehicles:'',changeVsPrevious:g.diff,remarks:'Net change: '+g.first.rate+' to '+g.now.rate}]:[]),...(g.nc?[{model:k,vehicles:g.nc,remarks:'Purchase rate not entered'}]:[])])],
+    calls:[['date','time','enq','name','mobile','model','said','note','next','by'],()=>{const D=talkDay||today();return callRows(D,D)}],
     dealerhisab:[['date','challan','model','colour','chassis','engine','purchaseRate','marginMoney','net','soldTo','remarks'],()=>dhRows().map(v=>{const x=dhSold(v);return {date:v.date,challan:v.challan||'',model:v.model||'',colour:v.colour||'',chassis:v.chassis||'',engine:v.engine||'',purchaseRate:num(v.cost)||'',marginMoney:num(v.mm)||'',net:num(v.cost)?num(v.cost)-num(v.mm):'',soldTo:x?x.name:'',remarks:dhRemark(v)}})],
     salemoney:[['date','challan','customer','model','dealTotal','downPaymentCash','online','finance','financer','oldBike','balance','moneyWith'],()=>smRows().map(r=>({date:r.x.date,challan:r.x.schallan||'',customer:r.x.name,model:r.x.model,dealTotal:saleTotal(r.x),downPaymentCash:r.cash,online:r.onl,finance:num(r.x.finance)||'',financer:finName(r.x.financer),oldBike:num(r.x.exchangeValue)||'',balance:r.bal>0.5?Math.round(r.bal):'',moneyWith:Object.entries(r.w).map(([k,v])=>k+' '+Math.round(v)).join(' | ')}))],
     hisab:[['date','particulars','head','whoWhere','mode','in','out'],()=>hsDays().days.flatMap(g=>g.rows.map(d=>({date:d.date,particulars:(d.particulars||headOf(d))+(d.head===H.hand?' (from '+pName(d.pid)+')':''),head:headOf(d),whoWhere:hsName(hsWhere(d)),mode:d.mode||'',in:d.type==='in'?num(d.amount):'',out:d.type!=='in'?num(d.amount):''})))],
@@ -3493,6 +3502,10 @@ function pdfData(which){
       +pdfSec('3. Money paid to dealer · '+per)+pdfTable(['Date','Paid by','Mode','Particulars','UTR / Cheque','Amount'],P.map(d=>[fd(d.date),dhPayBy(d),d.fin?'Finance':d.mode||'Cash',d.particulars||headOf(d),d.ref||'',(d.type==='in'&&!d.fin?'− ':'')+rs(d.amount)]),[['','','','','Total',rs(pT)]],[5]);
     return {brand:'hc',title:'Dealer Settlement – '+(DB.settings.dealerName||'Dealer'),sub:(adv?'Our money with dealer ':Math.abs(D.bal)<0.5?'Account clear ':'To pay dealer ')+rs(Math.abs(D.bal))+' · as on '+fd(today()),html,rows:[]};
   }
+  if(which==='calls'){ const D=talkDay||today(), L=callRows(D,D);
+    return {title:'Customer Calls',sub:fd(D)+' · '+L.length+' call'+(L.length===1?'':'s'),pre:{head:['Summary',''],num:[1],rows:callSum(L)},mainTitle:'Calls',
+      head:['Time','Customer','Mobile','Model wanted','What customer said','Note','Next call','Called by'],
+      rows:L.map(r=>[r.time,r.name+' ('+r.enq+')',r.mobile,r.model,r.said,r.note,r.next?fd(r.next):'',r.by])}; }
   if(which==='salemoney'){
     const L=smRows(), S=smSum(L);
     return {title:'Sale Money Report',sub:smFrom||smTo?`${smFrom?fd(smFrom):'Start'} to ${fd(smTo||today())}`:'All dates',
@@ -4375,11 +4388,11 @@ function reportDlg(){
     <label>From<input type="date" name="from" value="${m}"></label><label>To<input type="date" name="to" value="${today()}"></label>
     <label class="span2">Quick<select onchange="const f=$('#frp'),t=today(),d=new Date();if(this.value==='m'){f.from.value=t.slice(0,8)+'01'}else if(this.value==='lm'){d.setDate(1);d.setMonth(d.getMonth()-1);const a=d.toISOString().slice(0,8)+'01';const e=new Date(d.getFullYear(),d.getMonth()+1,0);f.from.value=a;f.to.value=e.getFullYear()+'-'+String(e.getMonth()+1).padStart(2,'0')+'-'+String(e.getDate()).padStart(2,'0');return}else if(this.value==='t'){f.from.value=t}else if(this.value==='y'){f.from.value=(t.slice(5,7)>='04'?t.slice(0,4):String(+t.slice(0,4)-1))+'-04-01'}f.to.value=t"><option value="">— choose —</option><option value="t">Today</option><option value="m">This month</option><option value="lm">Last month</option><option value="y">This financial year</option></select></label>
     <p class="span2" style="margin:6px 0 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap"><b>Include</b><label style="flex-direction:row;align-items:center;gap:8px;margin:0;color:var(--red);font-size:14px;font-weight:700;cursor:pointer"><input type="checkbox" id="rpAll" style="width:auto" onchange="document.querySelectorAll('#frp input[type=checkbox]:not(#rpAll)').forEach(c=>c.checked=this.checked)"> Select all</label><a href="#" style="color:var(--red);font-size:14px;font-weight:700" onclick="document.querySelectorAll('#frp input[type=checkbox]').forEach(c=>c.checked=false);return false">☐ Deselect all</a></p>
-    ${[['sum','Sales summary – model-wise',1],['list','Sales list (customer, vehicle, chassis, financer)',1],['fin','Finance – financer-wise, pending',1],['stock','Stock in hand – model & colour-wise',1],['stockl','Stock list with chassis no. & days in stock',1],['old','Exchange (old vehicles)',1],['enq','Enquiries',1],['dealer','🏢 Dealer ledger – purchases, payments, margin money, balance (report then shows only “Honda Chhachhrauli”)',0],['money','Prices & amounts (turn off for the company)',0]].map(([k,l,on])=>`<label class="span2" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500"><input type="checkbox" name="${k}" ${on?'checked':''} style="width:auto"> ${l}</label>`).join('')}
+    ${[['sum','Sales summary – model-wise',1],['list','Sales list (customer, vehicle, chassis, financer)',1],['fin','Finance – financer-wise, pending',1],['stock','Stock in hand – model & colour-wise',1],['stockl','Stock list with chassis no. & days in stock',1],['old','Exchange (old vehicles)',1],['enq','Enquiries',1],['calls','📞 Customer calls – who called, what customer said, next call',0],['dealer','🏢 Dealer ledger – purchases, payments, margin money, balance (report then shows only “Honda Chhachhrauli”)',0],['money','Prices & amounts (turn off for the company)',0]].map(([k,l,on])=>`<label class="span2" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:500"><input type="checkbox" name="${k}" ${on?'checked':''} style="width:auto"> ${l}</label>`).join('')}
   </form>`,`<button class="btn plain" onclick="dlg.close()">Cancel</button><button class="btn" onclick="makeReport()">Make report</button>`);
 }
 function makeReport(){
-  const f=$('#frp'), o={from:f.from.value,to:f.to.value}; ['sum','list','fin','stock','stockl','old','enq','money','dealer'].forEach(k=>o[k]=f[k].checked);
+  const f=$('#frp'), o={from:f.from.value,to:f.to.value}; ['sum','list','fin','stock','stockl','old','enq','money','dealer','calls'].forEach(k=>o[k]=f[k].checked);
   if(!o.from||!o.to||o.from>o.to){alert('Choose valid dates.');return}
   const S=DB.settings, inR=d=>d&&d>=o.from&&d<=o.to, sales=DB.sales.filter(x=>inR(x.date)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||num(a.inv)-num(b.inv));
   const nwc=c=>/^(\d{2}-\d{2}-\d{4}|₹[\d,]+|\d+)$/.test(String(c).trim()), chc=c=>/^(?=.*[A-Z])[A-Z0-9]{9,}$/.test(String(c).trim());
@@ -4400,6 +4413,9 @@ function makeReport(){
   if(o.stockl&&inStock.length){ h+=`<h2>Stock list</h2>`+T(['#','Model','Colour','Chassis no','Engine no','Purchase challan','Received','Days in stock'],inStock.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map((x,i)=>[i+1,esc(x.model),esc(x.colour||''),esc(x.chassis||''),esc(x.engine||''),esc(x.challan||''),fd(x.date||''),age(x.date)]),[7]) }
   if(o.old){ const L=sales.filter(x=>num(x.exchangeValue)>0||txt(x.exchangeReg)); h+=`<h2>Exchange – old vehicles taken (${L.length})</h2>`+(L.length?T(['Date','Customer','New vehicle','Old vehicle','Old vehicle no',...(M?['Value']:[])],L.map(x=>[fd(x.date),esc(x.name),esc(x.model),esc(x.exchange||''),esc(x.exchangeReg||''),...(M?[rs(x.exchangeValue)]:[])]),M?[5]:[]):'<p>None in this period.</p>') }
   if(o.enq){ const L=DB.enquiries.filter(e=>inR(e.date)); h+=`<h2>Enquiries (${L.length})</h2>`+(L.length?T(['Status','Count'],grp(L,e=>e.status).map(([k,l])=>[esc(k),l.length]),[1])+T(['Model wanted','Enquiries'],grp(L,e=>e.model).map(([k,l])=>[esc(k),l.length]),[1]):'<p>No enquiries in this period.</p>') }
+  if(o.calls){ const L=callRows(o.from,o.to);
+    h+=`<h2>📞 Customer calls (${L.length})</h2>`+(L.length?T(['Summary',''],callSum(L).map(([a,b])=>[esc(a),b]),[1])
+      +T(['Date','Customer','Mobile','Model wanted','What customer said','Note','Next call','Called by'],L.map(r=>[fd(r.date)+(r.time?' '+r.time:''),esc(r.name)+' <small>'+esc(r.enq)+'</small>',esc(r.mobile),esc(r.model),esc(r.said),esc(r.note),r.next?fd(r.next):'',esc(r.by)])):'<p>No calls in this period.</p>') }
   if(o.dealer){ try{   // No. 94: dealer ledger for the report period (same as the Dealer ledger report)
     const D=dealerBreak(), all=dealerLedger(), sgn=v=>(v<0?'− ':'')+rs(Math.abs(v)), bl=v=>(v>=0?'+ ':'− ')+rs(Math.abs(v));
     const before=all.filter(r=>(r.date||'')<o.from), ob=before.length?before[before.length-1].bal:0, L=all.filter(r=>inR(r.date));
@@ -4459,8 +4475,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=103;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T01:30';
+const APP_NO=104;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T01:45';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
