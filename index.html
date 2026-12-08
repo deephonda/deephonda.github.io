@@ -1356,11 +1356,11 @@ function addPayment(sale,p){
     particulars:`Sale #${sale.inv} – ${sale.name} (${sale.model})${p.ref?' · '+p.ref:''}`,saleId:sale.id,payId:pid,...(p.by?{by:p.by}:{})});
 }
 function receivePay(id){
-  const s=DB.sales.find(x=>x.id===id);
-  openDlg('Receive payment – '+s.name,`<p class="muted" style="margin-top:0">Balance due: <b>${rs(saleDue(s))}</b></p><form id="fp" class="grid">
-    <label>Date<input type="date" name="date" value="${today()}"></label><label>Amount<input name="amount" inputmode="decimal" value="${Math.max(0,Math.round(saleDue(s)))}"></label>
+  const s=DB.sales.find(x=>x.id===id); if(!s) return;
+  openDlg('Receive payment – '+s.name,`<p class="muted" style="margin-top:0">${noPrice(s)?'<b style="color:var(--red)">Vehicle price not entered yet</b> – you can still record the money received.':`Balance due: <b>${rs(saleDue(s))}</b>`}</p><form id="fp" class="grid">
+    <label>Date<input type="date" name="date" value="${today()}"></label><label>Amount<input name="amount" inputmode="decimal" value="${noPrice(s)?'':Math.max(0,Math.round(saleDue(s)))||''}"></label>
     <label>Mode<select name="mode"><option>Cash</option><option>Cheque</option><option>UPI</option><option>Bank</option></select></label><label>Cheque / UTR no<input name="ref"></label>${holders().length?recvBy(''):''}</form>`,
-  `<button class="btn" onclick="const d=formData($('#fp'));if(num(d.amount)<=0)return;if(!dupConfirm(DB.daybook.filter(x=>x.saleId==='${id}'&&!x.fin&&x.date===(d.date||today())&&Math.round(num(x.amount))===Math.round(num(d.amount))),'A payment of the same amount on the same date for this sale'))return;addPayment(DB.sales.find(x=>x.id==='${id}'),d);save();dlg.close();render();toast('Payment recorded in Day Book')">Save payment</button>`);
+  `<button class="btn plain" onclick="viewSale('${id}')">Cancel</button><button class="btn" onclick="const d=formData($('#fp'));if(num(d.amount)<=0){alert('Enter the amount received.');return}if(!dupConfirm(DB.daybook.filter(x=>x.saleId==='${id}'&&!x.fin&&x.date===(d.date||today())&&Math.round(num(x.amount))===Math.round(num(d.amount))),'A payment of the same amount on the same date for this sale'))return;addPayment(DB.sales.find(x=>x.id==='${id}'),d);save();render();viewSale('${id}');toast('Payment recorded in Day Book')">Save payment</button>`);
 }
 const finRecd=s=>s.financeReceived?(s.financeRecdAmt!=null&&s.financeRecdAmt!==''?num(s.financeRecdAmt):num(s.finance)):0;
 const finDiff=s=>s.financeReceived?finRecd(s)-num(s.finance):0;
@@ -1712,7 +1712,7 @@ function viewSale(id){
   <tr><td class="muted">Finance</td><td style="white-space:normal">${num(s.finance)?`Bill: <b>${rs(s.finance)}</b>`:'<span class="muted">amount not entered</span>'}${s.financer?' · '+esc(s.financer):''} <button class="btn plain sm" onclick="setFinance('${s.id}')">${num(s.finance)?'Change':'+ Fill'}</button>
     ${num(s.finance)?(s.financeReceived?`<br>Received <b>${rs(finRecd(s))}</b> · ${fd(s.financeRecdDate||'')} <span class="pill open">to dealer a/c</span> ${diffPill(finDiff(s))||'<span class="pill in">Full</span>'}${s.financeNote?`<div class="muted" style="font-size:12px">${esc(s.financeNote)}</div>`:''} <button class="btn plain sm" onclick="financeRecv('${s.id}')">Change</button>`:`<br><span class="pill due">pending</span> <button class="btn sm" onclick="financeRecv('${s.id}')">Mark finance received</button>`):''}</td></tr>
   <tr><td class="muted">Old bike (exchange)</td><td style="white-space:normal">${hasEx(s)?`<b>${esc(s.exchange)||'—'}</b> · No. <b class="mono">${esc(s.exchangeReg)||'—'}</b><br>Value deducted: <b>${rs(s.exchangeValue)}</b>`:'<span class="muted">None</span>'} <button class="btn plain sm" onclick="setExchange('${s.id}')">${hasEx(s)?'Change':'+ Add'}</button></td></tr>
-  <tr><td class="muted">Payments</td><td>${s.payments.length?s.payments.map(p=>`${fd(p.date)} · ${esc(p.mode)} · <b>${rs(p.amount)}</b> ${esc(p.ref)}${withP(p.by)}`).join('<br>'):'—'}</td></tr>
+  <tr><td class="muted">Payments</td><td>${s.payments.length?s.payments.map(p=>`${fd(p.date)} · ${esc(p.mode)} · <b>${rs(p.amount)}</b> ${esc(p.ref)}${withP(p.by)}`).join('<br>'):'<span class="muted">No cash / payment entered</span>'}<div style="margin-top:6px"><button class="btn sm" onclick="receivePay('${s.id}')">+ Receive payment (cash / UPI / cheque)</button></div></td></tr>
   <tr><td class="muted">Balance due</td><td>${noPrice(s)?'<span class="pill due">Price not entered – fill price first</span>':due>0.5?`<span class="pill due">${rs(due)}</span>`:due<-0.5?`<span class="pill open">Received ${rs(-due)} more than price</span>`:'<span class="pill in">Fully paid</span>'}</td></tr>
   ${num(s.discount)?`<tr><td class="muted">Discount</td><td>${rs(s.discount)} ${esc(s.discountNote)}</td></tr>`:''}
   ${s.dueFollow&&(s.dueFollow.date||s.dueFollow.note)?`<tr><td class="muted">Promise</td><td style="white-space:normal">${s.dueFollow.date?fd(s.dueFollow.date)+' · ':''}${esc(s.dueFollow.note||'')}</td></tr>`:''}
@@ -1749,8 +1749,10 @@ function editSale(id){
     <label>Exchange value<input name="exchangeValue" inputmode="decimal" value="${num(s.exchangeValue)||''}"></label>
     <label class="span2">Notes<input name="notes" value="${esc(s.notes)}"></label>
   </form>${dl('dlModels',DB.settings.models)}${dl('dlCols',DB.settings.colours)}
-  ${pay?`<h3 style="font-size:14px;margin:16px 0 6px">Payments received from customer</h3><div class="tablewrap imp"><table id="espT"><tr><th>Date</th><th>Amount ₹</th><th>Mode</th><th>Cheque / UTR</th>${holders().length?'<th>Received by</th>':''}<th></th></tr>${pay}</table></div>
-  <p class="note">Changes here also update the Day Book. Finance received is edited separately (“Finance” row → Change).</p>`:''}`,
+  <h3 style="font-size:14px;margin:16px 0 6px">Cash / payments received from customer</h3><div class="tablewrap imp"><table id="espT"><tr><th>Date</th><th>Amount ₹</th><th>Mode</th><th>Cheque / UTR</th>${holders().length?'<th>Received by</th>':''}<th></th></tr>${pay}
+   <tr id="espNew" style="background:#f3faf5"><td><input type="date" name="ndate" value="${esc(s.date||today())}"></td><td><input name="namt" inputmode="decimal" placeholder="₹ new" style="width:100px"></td>
+    <td><select name="nmode" style="width:auto">${opts(['Cash','Cheque','UPI','Bank'],'Cash')}</select></td><td><input name="nref" style="width:110px"></td>${holders().length?`<td><select name="nby" style="width:auto"><option value="">Business</option>${holders().map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></td>`:''}<td class="sub2">➕ new</td></tr></table></div>
+  <p class="note">Type an amount in the green row to add money received (it also goes into the Day Book). Finance received is edited separately (“Finance” row → Change).</p>`,
   `<button class="btn plain" onclick="viewSale('${id}')">Cancel</button><button class="btn" onclick="saveEditSale('${id}')">Save changes</button>`);
   dlg.style.maxWidth='900px'; dlg.addEventListener('close',()=>dlg.style.maxWidth='',{once:true});
 }
@@ -1776,6 +1778,8 @@ function saveEditSale(id){
     keep.push(p);
   });
   if(document.querySelector('#espT')) s.payments=keep;
+  const nw=$('#espNew'), ng=n=>nw&&nw.querySelector(`[name=${n}]`);
+  if(nw&&num(ng('namt').value)>0) addPayment(s,{date:ng('ndate').value||today(),amount:num(ng('namt').value),mode:ng('nmode').value,ref:txt(ng('nref').value),...(ng('nby')&&ng('nby').value?{by:ng('nby').value}:{})});
   const fe=DB.daybook.find(x=>x.fin&&x.saleId===id); if(fe) fe.particulars=`Finance ${s.financer||''} – Sale #${s.inv} ${s.name}`;
   save(); render(); viewSale(id); toast('Sale updated');
 }
@@ -4299,8 +4303,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=79;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-08T18:04';
+const APP_NO=80;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-08T18:29';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
