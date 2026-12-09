@@ -514,12 +514,12 @@ function dealerCard(){
 // dealer ledger: every vehicle bought and every payment, date-wise, with running balance (+ = advance with dealer)
 function dealerLedger(){
   const sg=x=>x.fin||x.type!=='in'?num(x.amount):-num(x.amount), L=[];
-  DB.stock.filter(s=>s.status!=='returned').forEach(v=>{L.push({date:v.date||'',type:'Purchase',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,mm:num(v.mm),mmOk:!!v.mmOk,chg:(c=>!num(v.cost)?'':c.t==='first'?'First':c.t==='same'?'':c.t==='up'?'▲ '+rs(c.d):c.t==='down'?'▼ '+rs(-c.d):'')(rateCmp(v.model,v.cost,v.date,v.id,num(v.created))),how:num(v.cost)?'':'⚠ no purchase price'});   // No. 98: margin money shown with each purchase
+  DB.stock.filter(s=>s.status!=='returned').forEach(v=>{L.push({cr:num(v.created),type:'Purchase',date:v.date||'',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,mm:num(v.mm),mmOk:!!v.mmOk,chg:(c=>!num(v.cost)?'':c.t==='first'?'First':c.t==='same'?'':c.t==='up'?'▲ '+rs(c.d):c.t==='down'?'▼ '+rs(-c.d):'')(rateCmp(v.model,v.cost,v.date,v.id,num(v.created))),how:num(v.cost)?'':'⚠ no purchase price'});   // No. 98: margin money shown with each purchase
     if(num(v.mm)&&v.mmOk) L.push({date:mmDate(v),type:'Margin money',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:0,paid:num(v.mm),how:'Received / adjusted'})});
   dpAll().forEach(x=>{const v=sg(x), sl=x.fin&&DB.sales.find(q=>q.id===x.saleId);
-    L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – sale #${sl?sl.inv:''} ${sl?sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
+    L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – ${sl?(sl.schallan?'sale challan '+sl.schallan:'sale #'+sl.inv)+' '+sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
       how:x.fin?'Finance company':(x.mode||'Cash'),pur:0,paid:v})});
-  L.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.type==='Purchase'?-1:1)); let bal=0; L.forEach(r=>{bal+=r.paid-r.pur; r.bal=bal}); return L;
+  L.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||((a.type==='Purchase'?0:1)-(b.type==='Purchase'?0:1))||((a.cr||0)-(b.cr||0))); let bal=0;   // No. 111: same day – purchases in the order they were entered, so “First” is on the first one L.forEach(r=>{bal+=r.paid-r.pur; r.bal=bal}); return L;
 }
 // ===== Purchase rates: every vehicle bought from the dealer, date-wise, with its rate; model-wise rate history =====
 let prM='', prFrom='', prTo='';
@@ -4557,8 +4557,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=110;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T08:30';
+const APP_NO=111;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T09:20';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
