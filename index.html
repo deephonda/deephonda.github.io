@@ -448,7 +448,13 @@ const TAB_GAP=new Set(['stock','day','enq','set']);
 let tab='dash'; try{tab=localStorage.getItem(KEY+'_tab')||'dash'}catch(e){}
 if(['dealer','rent','exp','partners'].includes(tab)){accT=tab;tab='acc'}
 // No. 110: 🛒 Purchase – opens Stock at the “Add vehicle to stock” form, ready to type
-function purNew(){ go('stock'); setTimeout(()=>{const f=$('#fStock'); if(!f) return; f.closest('.card').scrollIntoView({behavior:'smooth',block:'start'}); f.closest('.card').style.boxShadow='0 0 0 3px #c0000055'; setTimeout(()=>{f.closest('.card').style.boxShadow=''},1800); (f.querySelector('[name=challan]')||f.querySelector('[name=chassis]'))?.focus({preventScroll:true})},60) }
+// No. 117: 🛒 Purchase asks – challan photo (camera / file) or type by hand
+function purNew(){ openDlg('🛒 New purchase',`<p style="margin-top:0">How do you want to add the vehicles?</p>
+   <div style="display:grid;gap:10px">
+    <label class="btn" style="justify-content:center;padding:14px;font-size:16px">📷 Take / choose challan photo<input type="file" accept="image/*,.pdf,application/pdf" multiple class="hide" onchange="const F=[...this.files];this.value='';if(!F.length)return;dlg.close();go('stock');setTimeout(()=>aiChallan(F),80)"></label>
+    <button class="btn plain" style="justify-content:center;padding:12px" onclick="dlg.close();purHand()">✍️ Type by hand</button></div>
+   <p class="note">Photo: on the phone it opens the camera or gallery; on the laptop choose the photo / PDF. Vehicles are filled from the challan – check and Save. Many photos can be chosen together.</p>`,`<button class="btn plain" onclick="dlg.close()">Cancel</button>`) }
+function purHand(){ go('stock'); setTimeout(()=>{const f=$('#fStock'); if(!f) return; f.closest('.card').scrollIntoView({behavior:'smooth',block:'start'}); f.closest('.card').style.boxShadow='0 0 0 3px #c0000055'; setTimeout(()=>{f.closest('.card').style.boxShadow=''},1800); (f.querySelector('[name=challan]')||f.querySelector('[name=chassis]'))?.focus({preventScroll:true})},60) }
 function go(t){tab=t;try{localStorage.setItem(KEY+'_tab',t)}catch(e){};render()}
 function render(){
   if(STAFF){ if(dlg.open) dlg.close(); staffView(); return }
@@ -4634,8 +4640,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=116;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T10:45';
+const APP_NO=117;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T13:30';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
