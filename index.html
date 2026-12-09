@@ -516,6 +516,9 @@ function dealerLedger(){
   const sg=x=>x.fin||x.type!=='in'?num(x.amount):-num(x.amount), L=[];
   DB.stock.filter(s=>s.status!=='returned').forEach(v=>{L.push({cr:num(v.created),type:'Purchase',date:v.date||'',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:num(v.cost),paid:0,mm:num(v.mm),mmOk:!!v.mmOk,chg:(c=>!num(v.cost)?'':c.t==='first'?'First':c.t==='same'?'':c.t==='up'?'▲ '+rs(c.d):c.t==='down'?'▼ '+rs(-c.d):'')(rateCmp(v.model,v.cost,v.date,v.id,num(v.created))),how:num(v.cost)?'':'⚠ no purchase price'});   // No. 98: margin money shown with each purchase
     if(num(v.mm)&&v.mmOk) L.push({date:mmDate(v),type:'Margin money',part:`${v.model||''} ${v.colour||''}`.trim(),ref:`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`,pur:0,paid:num(v.mm),how:'Received / adjusted'})});
+  DB.stock.filter(v=>v.status==='returned').forEach(v=>{ const part=`${v.model||''} ${v.colour||''}`.trim(), ref=`challan ${v.challan||'—'} · chassis ${v.chassis||'—'}`;   // No. 116: returned vehicles – bought, then given back (net zero)
+    L.push({cr:num(v.created),type:'Purchase',date:v.date||'',part,ref,pur:num(v.cost),paid:0,chg:'',how:'returned later'});
+    L.push({date:v.returnDate||v.date||'',type:'Returned to dealer',part,ref:ref+(v.returnChallan?' · return challan '+v.returnChallan:''),pur:-num(v.cost),paid:0,how:v.returnReason||'Returned'}) });
   incSales().filter(q=>q.incOk).forEach(q=>L.push({date:incDate(q),type:'Finance incentive',part:`${incPct()}% of finance ${rs(incBase(q))} – ${q.name||''}`,ref:`${txt(q.financer)||'Finance'} · sale challan ${q.schallan||q.inv||'—'}`,pur:0,paid:incAmt(q),how:'Received / adjusted'}));   // No. 112
   dpAll().forEach(x=>{const v=sg(x), sl=x.fin&&DB.sales.find(q=>q.id===x.saleId);
     L.push({date:x.date||'',type:x.fin?'Finance → dealer':v<0?'Dealer gave back':'Payment',part:x.fin?`${txt(sl&&sl.financer)||'Finance'} – ${sl?(sl.schallan?'sale challan '+sl.schallan:'sale #'+sl.inv)+' '+sl.name:''}`:(x.particulars||headOf(x)||''),ref:x.billNo||x.ref||'',
@@ -606,7 +609,7 @@ function dhFill(){
 }
 function dealerHisab(){
   if(STAFF) return;
-  const S=dhSum(), D=S.D, R=D.R, adv=D.bal<-0.5, clear=Math.abs(D.bal)<0.5, L=dhRows(), P=dhPays(), IL=dhInc(), IS=incSum(IL);
+  const S=dhSum(), D=S.D, R=D.R, adv=D.bal<-0.5, clear=Math.abs(D.bal)<0.5, L=dhRows(), P=dhPays(), IL=dhInc(), IS=incSum(IL), RV=DB.stock.filter(v=>v.status==='returned');
   const models=[...new Set(dhLive().map(v=>txt(v.model)).filter(Boolean))].sort();
   const ln=(l,v,sub,st)=>`<div style="display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line);${st||''}"><span>${l}${sub?`<div class="sub2">${sub}</div>`:''}</span><b style="white-space:nowrap">${v}</b></div>`;
   const tc=L.reduce((a,v)=>a+num(v.cost),0), tm=L.reduce((a,v)=>a+num(v.mm),0);
@@ -620,6 +623,7 @@ function dealerHisab(){
      <div style="font-size:32px;font-weight:800;line-height:1.1;color:${adv?'#0f766e':clear?'#1e7b34':'var(--red)'}">${rs(Math.abs(D.bal))}</div></div>
     <div style="margin-top:8px;font-size:14px">
      ${ln(`🏍️ Vehicles purchased – ${S.n}`,rs(D.A.purchase),S.noCost?`<span style="color:var(--amber)">⚠ ${S.noCost} vehicle${S.noCost>1?'s':''} without purchase rate – not counted</span>`:'')}
+     ${RV.length?ln(`↩ Vehicles returned to dealer – ${RV.length}`,'not counted',RV.map(v=>`${esc(v.model||'')} ${esc(v.colour||'')} · challan ${esc(v.challan||'—')} · ${rs(v.cost)}${v.returnDate?' · returned '+fd(v.returnDate):''}`).join('<br>')):''}
      ${ln(`🎁 Less: margin money received / adjusted – ${S.nmm} vehicle${S.nmm===1?'':'s'}`,'− '+rs(S.mmT),S.pend>0.5?`<span style="color:var(--amber)">⏳ ${rs(S.pend)} on ${S.npend} vehicle${S.npend>1?'s':''} still to come – counted when you tick “Received / adjusted”</span>`:'all margin money received / adjusted')}
      ${ln(`💹 Less: finance incentive ${incPct()}% received / adjusted – ${D.A.incN} sale${D.A.incN===1?'':'s'}`,'− '+rs(D.A.inc),D.A.incPend>0.5?`<span style="color:var(--amber)">⏳ ${rs(D.A.incPend)} on ${D.A.incPendN} sale${D.A.incPendN>1?'s':''} still to come – counted when you tick it in section 3</span>`:'all incentive received / adjusted')}
      ${ln('= Amount for vehicles',rs(D.A.purchase-S.mmT-D.A.inc),'','font-weight:700')}
@@ -672,6 +676,9 @@ function dealerHisab(){
    ${IL.map((x,i)=>`<tr><td class="sub2">${i+1}</td><td>${fd(x.date)}</td><td>${esc(x.schallan||'—')}</td><td><b>${esc(x.name||'')}</b></td><td>${esc(x.model||'')}</td><td>${esc(txt(x.financer)||'—')}</td><td class="num">${rs(incBase(x))}</td><td class="num">${rs(incFull(x))}</td><td class="num"><b>${rs(incAmt(x))}</b></td>
      <td><label style="flex-direction:row;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--ink)"><input type="checkbox" style="width:22px;height:22px" ${x.incOk?'checked':''} onchange="incSet('${x.id}',this.checked,'dh')">${x.incOk?fd(incDate(x)):''}</label></td></tr>`).join('')||'<tr><td colspan="10" class="muted">No finance sale for these dates.</td></tr>'}</tbody>
    ${IL.length?`<tfoot><tr class="tot"><td colspan="6">Total (${IL.length} sales)</td><td class="num">${rs(IS.fin)}</td><td class="num">${rs(IS.full)}</td><td class="num">${rs(IS.our)}</td><td>✓ ${rs(IS.ok)} · ⏳ ${rs(IS.pend)}</td></tr></tfoot>`:''}</table></div>
+   ${RV.length?`<h3 style="margin:16px 0 4px">4. Vehicles returned to dealer <span class="sub2">(${RV.length}) · not counted in purchases – bought and given back</span></h3>
+   <div class="tablewrap"><table class="nice"><thead><tr><th>Purchase date</th><th>Challan</th><th>Model · colour</th><th>Chassis</th><th class="num">Purchase rate</th><th>Returned on</th><th>Reason</th><th>Return challan</th></tr></thead><tbody>
+   ${RV.map(v=>`<tr><td>${fd(v.date)}</td><td>${esc(v.challan||'—')}</td><td><b>${esc(v.model||'')}</b><div class="sub2">${esc(v.colour||'')}</div></td><td class="mono" style="font-size:12px">${esc(v.chassis||'')}</td><td class="num">${rs(v.cost)}</td><td>${fd(v.returnDate||'')}</td><td>${esc(v.returnReason||'')}</td><td>${esc(v.returnChallan||'—')}</td></tr>`).join('')}</tbody></table></div>`:''}
    <p class="note">New payment to dealer: Day Book → head “Payment to Dealer”. Money the dealer gives back: same head, type “in”.</p>`,
   `<button class="btn plain" onclick="pdfExport('dealerhisab')">📄 PDF</button><button class="btn plain" onclick="csv('dealerhisab')">📊 Excel</button><button class="btn" onclick="dlg.close()">Close</button>`);
   dlg.style.maxWidth='1300px'; dlg.style.width='97vw'; dlg.addEventListener('close',()=>{dlg.style.maxWidth='';dlg.style.width=''},{once:true});
@@ -3627,6 +3634,8 @@ function pdfData(which){
         L.map((v,i)=>{const x=dhSold(v);return [i+1,fd(v.date),v.challan||'',v.model||'',v.colour||'',v.chassis||'',num(v.cost)?rs(v.cost):'no rate',num(v.mm)?rs(v.mm):'—',num(v.cost)?rs(num(v.cost)-num(v.mm)):'',x?x.name:'In stock',dhRemark(v)]}),
         [['','','','','','Total',rs(tc),rs(tm),rs(tc-tm),'','']],[6,7,8])
       +pdfSec('3. Money paid to dealer · '+per)+pdfTable(['Date','Paid by','Mode','Particulars','UTR / Cheque','Amount'],P.map(d=>[fd(d.date),dhPayBy(d),d.fin?'Finance':d.mode||'Cash',d.particulars||headOf(d),d.ref||'',(d.type==='in'&&!d.fin?'− ':'')+rs(d.amount)]),[['','','','','Total',rs(pT)]],[5])
+      +(()=>{const RV=DB.stock.filter(v=>v.status==='returned'); return RV.length?pdfSec('Vehicles returned to dealer – not counted in purchases')+pdfTable(['Purchase date','Challan','Model','Colour','Chassis','Purchase rate','Returned on','Reason','Return challan'],
+        RV.map(v=>[fd(v.date),v.challan||'',v.model||'',v.colour||'',v.chassis||'',rs(v.cost),fd(v.returnDate||''),v.returnReason||'',v.returnChallan||'']),null,[5]):''})()
       +(()=>{const IL=dhInc(), IS=incSum(IL); return IL.length?pdfSec(`4. Finance incentive – our ${incPct()}% (financer gives ${incTot()}%) · `+per)+pdfTable(['#','Sale date','Sale challan','Customer','Model','Financer','Finance amount',`Incentive ${incTot()}%`,`Our ${incPct()}%`,'Received / adjusted'],
         IL.map((x,i)=>[i+1,fd(x.date),x.schallan||'',x.name||'',x.model||'',txt(x.financer)||'',rs(incBase(x)),rs(incFull(x)),rs(incAmt(x)),x.incOk?'✓ '+fd(incDate(x)):'Pending']),[['','','','','','Total',rs(IS.fin),rs(IS.full),rs(IS.our),'✓ '+rs(IS.ok)+' · pending '+rs(IS.pend)]],[6,7,8]):''})();
     return {brand:'hc',title:'Dealer Settlement – '+(DB.settings.dealerName||'Dealer'),sub:(adv?'Our money with dealer ':Math.abs(D.bal)<0.5?'Account clear ':'To pay dealer ')+rs(Math.abs(D.bal))+' · as on '+fd(today()),html,rows:[]};
@@ -4625,8 +4634,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=115;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T10:30';
+const APP_NO=116;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T10:45';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
