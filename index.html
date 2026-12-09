@@ -318,6 +318,7 @@ dialog .df{background:#fafafb;border-bottom-left-radius:16px;border-bottom-right
   <div class="hact">
   <button class="hb own hbx" onclick="photoMenu()" title="Take or choose any photo – the app fills the right place">📷 Photo</button>
   <button class="hb" onclick="backupJSON()" title="Download a backup file">⬇ Backup</button>
+  <button id="hPur" class="hb" onclick="purNew()" title="New purchase – add vehicle to stock">🛒 Purchase</button>
   <button id="hRep" class="hb" onclick="reportDlg()" title="Report for company visits">📊 Report</button>
   <button class="hb" onclick="appRefresh()" title="Reload the app and get the latest data">⟳ Refresh</button>
   <button id="hOut" class="hb hide" onclick="cloudLogout()">⎋ Logout</button>
@@ -446,6 +447,8 @@ const TAB_IC={dash:'🏠',money:'🎛️',stock:'📦',sales:'🏍️',fin:'🏦
 const TAB_GAP=new Set(['stock','day','enq','set']);
 let tab='dash'; try{tab=localStorage.getItem(KEY+'_tab')||'dash'}catch(e){}
 if(['dealer','rent','exp','partners'].includes(tab)){accT=tab;tab='acc'}
+// No. 110: 🛒 Purchase – opens Stock at the “Add vehicle to stock” form, ready to type
+function purNew(){ go('stock'); setTimeout(()=>{const f=$('#fStock'); if(!f) return; f.closest('.card').scrollIntoView({behavior:'smooth',block:'start'}); f.closest('.card').style.boxShadow='0 0 0 3px #c0000055'; setTimeout(()=>{f.closest('.card').style.boxShadow=''},1800); (f.querySelector('[name=challan]')||f.querySelector('[name=chassis]'))?.focus({preventScroll:true})},60) }
 function go(t){tab=t;try{localStorage.setItem(KEY+'_tab',t)}catch(e){};render()}
 function render(){
   if(STAFF){ if(dlg.open) dlg.close(); staffView(); return }
@@ -1126,7 +1129,7 @@ function vDash(){
       <button class="btn dbtn" onclick="mrFrom=mrTo='';cfReport()">💵🏦 Cash vs Finance margin</button>
       <button class="btn dbtn" onclick="go('money')">🎛️ Control Room</button>
       <button class="btn dbtn" onclick="newSale()">🏍️ New sale</button>
-      <button class="btn dbtn" onclick="go('stock');setTimeout(()=>$('#fStock [name=chassis]')?.focus(),0)">📦 Add stock</button>
+      <button class="btn dbtn" onclick="purNew()">🛒 Purchase</button>
       <button class="btn dbtn" onclick="go('day')">📒 Day Book</button>
       <button class="btn dbtn" onclick="go('enq')">📞 Enquiry</button>
     </div>
@@ -4554,8 +4557,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=109;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-09T01:50';
+const APP_NO=110;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-09T08:30';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -4576,7 +4579,7 @@ function whoChip(){const c=$('#hWho'); if(!c) return; const on=CLOUD&&(cloudRead
   else { const own=emList(DB.settings.ruleAdmins||'').includes(me), u=accUsers().find(x=>x.email===me);
     c.innerHTML=`${own||!u?'👑':'⭐'} <b>${own||!u?'Owner':esc(u.name)}</b>`; c.title=me; }   // No. 105: just "Owner" 
 }
-function setSync(s){whoChip();verLine();const ho=$('#hOut'); if(ho) ho.classList.toggle('hide',!(CLOUD&&(cloudReady||STAFF))); const hr=$('#hRep'); if(hr) hr.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady));if(s!==undefined)SYNC_ST=s;const t=syncLabel();const a=$('#sync');if(a)a.textContent=t;const b=$('#sync2');if(b)b.textContent=t}
+function setSync(s){whoChip();verLine();const ho=$('#hOut'); if(ho) ho.classList.toggle('hide',!(CLOUD&&(cloudReady||STAFF))); const hr=$('#hRep'); if(hr) hr.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady)); const hp=$('#hPur'); if(hp) hp.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady));if(s!==undefined)SYNC_ST=s;const t=syncLabel();const a=$('#sync');if(a)a.textContent=t;const b=$('#sync2');if(b)b.textContent=t}
 addEventListener('online',()=>setSync());addEventListener('offline',()=>setSync());
 
 async function cloudInit(){
