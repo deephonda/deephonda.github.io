@@ -303,6 +303,8 @@ dialog .df{background:#fafafb;border-bottom-left-radius:16px;border-bottom-right
 .qpbar .qpl{font-size:12px;color:var(--muted);font-weight:600}
 .qpbar button{border:1px solid var(--line);background:#fff;color:#444;border-radius:999px;padding:3px 11px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .qpbar button:hover{border-color:#e0b4b4;color:var(--red)}.qpbar button.on{background:var(--red);border-color:var(--red);color:#fff}
+#vBar{background:#1d4ed8;color:#fff;text-align:center;font-size:13.5px;padding:6px 10px}
+body.viewer .hbx,body.viewer #hPur,body.viewer .hbk,body.viewer #hMsg{display:none!important}
 </style>
 </head>
 <body>
@@ -317,9 +319,12 @@ dialog .df{background:#fafafb;border-bottom-left-radius:16px;border-bottom-right
     <div class="hmeta"><span id="hWho" class="hwho hide"></span><span id="sync" class="sub"></span></div>
   <div class="hact">
   <button class="hb own hbx" onclick="photoMenu()" title="Take or choose any photo – the app fills the right place">📷 Photo</button>
-  <button class="hb" onclick="backupJSON()" title="Download a backup file">⬇ Backup</button>
+  <button class="hb hbk" onclick="backupJSON()" title="Download a backup file">⬇ Backup</button>
   <button id="hPur" class="hb" onclick="purNew()" title="New purchase – add vehicle to stock">🛒 Purchase</button>
   <button id="hRep" class="hb" onclick="reportDlg()" title="Report for company visits">📊 Report</button>
+  <button id="hChk" class="hb own hide" onclick="chkDlg()" title="Data check – entries to complete or check, and phones &amp; logins">🩺 Check</button>
+  <button id="hChg" class="hb own hide" onclick="chgDlg()" title="Every change and deleted entry – with Undo">🕘 Changes</button>
+  <button id="hMsg" class="hb own hide" onclick="msgForm()" title="Send a message to employees – it pops up on their phone">📢 Message</button>
   <button class="hb" onclick="appRefresh()" title="Reload the app and get the latest data">⟳ Refresh</button>
   <button id="hOut" class="hb hide" onclick="cloudLogout()">⎋ Logout</button>
   </div></div>
@@ -372,6 +377,7 @@ const FBK=KEY+'_fbcfg';
 function fbCfg(){if(FB_CONFIG)return FB_CONFIG;try{return JSON.parse(localStorage.getItem(FBK))||null}catch(e){return null}}
 const CLOUD=!!fbCfg();
 let MYOFF=false, MYNAME='', STOCKA=[], FINERR=false, MYP=null, ENQOK=null, STAFF=false,FINQ=[],staffQ='',STOCKV=[],STOCKP=[],STOCKF=[],LAST_SV='';
+let VIEWER=false;
 let FB=null,cloudReady=false,READONLY=false,SYNCED={},UNSUB=[],appDirty=false,cloudEmail='',pendingN=0,SYNC_ST='';
 
 /* No. 91: AD dealer margin – scooter ₹2,000, bike ₹1,500 per vehicle (filled automatically; can be changed per vehicle) */
@@ -403,6 +409,7 @@ let QPT=0; try{ new MutationObserver(()=>{clearTimeout(QPT);QPT=setTimeout(qpEnh
 document.addEventListener('change',e=>{ if(e.target&&e.target.type==='date'){clearTimeout(QPT);QPT=setTimeout(qpEnhance,60)} },true);
 function save(){
   if(STAFF){ enqNos(); staffEnqPush(); return }
+  if(VIEWER){ try{DB=JSON.parse(localStorage.getItem(KEY))||DB}catch(e){} viewToast(); setTimeout(render,0); return }
   if(READONLY){ try{DB=JSON.parse(localStorage.getItem(KEY))||DB}catch(e){} toast('📴 No internet — this entry was not saved'); setTimeout(render,0); return }
   enqNos(); try{mmAuto()}catch(e){}
   try{ localStorage.setItem(KEY,JSON.stringify(DB)); storageOK=true }catch(e){ storageOK=CLOUD; if(!CLOUD) toast('⚠ Could not save — take a backup!') }
@@ -443,7 +450,8 @@ function openDlg(title,body,foot){$('#dlgT').textContent=title;$('#dlgB').innerH
 (()=>{ const f=()=>{ const D=document.getElementById('dlg'); D&&D.addEventListener('close',()=>setTimeout(()=>{ if(BACK&&!D.open){const b=BACK;BACK=null;try{window[b]()}catch(e){console.error(e)}} },90)) }; document.readyState==='loading'?document.addEventListener('DOMContentLoaded',f):f() })();
 /* ---------- navigation ---------- */
 const TABS=[['dash','Dashboard'],['money','Control Room'],['stock','Stock'],['sales','Sales'],['fin','Finance'],['dues','Customer Dues'],['old','Old Vehicles'],['day','Day Book'],['cash','Cash Book'],['ledger','Ledgers'],['acc','Accounts'],['enq','Enquiries'],['att','Attendance'],['tally','Tally'],['set','Settings']];
-const TAB_IC={dash:'🏠',money:'🎛️',stock:'📦',sales:'🏍️',fin:'🏦',dues:'⏳',old:'🔁',day:'📒',cash:'💵',ledger:'📚',acc:'🧮',enq:'📞',att:'🗓️',tally:'🔗',set:'⚙️'};
+const TAB_IC={dash:'🏠',money:'🎛️',stock:'📦',sales:'🏍️',fin:'🏦',dues:'⏳',old:'🔁',day:'📒',cash:'📗',ledger:'📚',acc:'🧮',enq:'📞',att:'🗓️',tally:'🔗',set:'⚙️'};
+const VIEW_HIDE=new Set(['money','set']);
 const TAB_GAP=new Set(['stock','day','enq','set']);
 let tab='dash'; try{tab=localStorage.getItem(KEY+'_tab')||'dash'}catch(e){}
 if(['dealer','rent','exp','partners'].includes(tab)){accT=tab;tab='acc'}
@@ -470,7 +478,9 @@ function render(){
   $('#hName').textContent=DB.settings.name;
   $('#hAddr').textContent=DB.settings.address+'  ·  '+DB.settings.phones;
   setTimeout(()=>{const o=document.querySelector('#nav button.on'); if(o&&innerWidth<=700) o.scrollIntoView({inline:'center',block:'nearest'})},0);
-  $('#nav').innerHTML=TABS.map(([k,v])=>`${TAB_GAP.has(k)?'<i class="nsep"></i>':''}<button class="${k===tab?'on':''}" onclick="go('${k}')"><span class="nic">${TAB_IC[k]||''}</span>${v}</button>`).join('');
+  if(VIEWER&&VIEW_HIDE.has(tab)) tab='dash';
+  viewBar();
+  $('#nav').innerHTML=TABS.filter(([k])=>!VIEWER||!VIEW_HIDE.has(k)).map(([k,v])=>`${TAB_GAP.has(k)?'<i class="nsep"></i>':''}<button class="${k===tab?'on':''}" onclick="go('${k}')"><span class="nic">${TAB_IC[k]||''}</span>${v}</button>`).join('');
   ({dash:vDash,stock:vStock,sales:vSales,fin:vFin,money:vMoney,att:vAtt,day:vDay,acc:vAcc,dues:vDues,old:vOld,cash:vCash,ledger:vLedger,enq:vEnq,tally:vTally,set:vSet})[tab]();
 }
 
@@ -504,7 +514,7 @@ function dealerCard(){
     <div style="text-align:right"><div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase">${adv?'Our money lying with dealer':Math.abs(D.bal)<0.5?'Account clear':'We still have to pay dealer'}</div><div style="font-size:30px;font-weight:800;line-height:1.1;color:${adv?'#0f766e':Math.abs(D.bal)<0.5?'#1e7b34':'var(--red)'}">${rs(Math.abs(D.bal))}</div></div></div>
    <div class="dgrid" style="margin:12px 0 0">
     <div><div class="muted" style="font-weight:700;font-size:12px;text-transform:uppercase;margin-bottom:4px">⬆ Money that reached the dealer</div>
-      ${ln('💵 Cash',R.cash)}${ln('🏛️ Bank / UPI / cheque',R.bank)}
+      ${ln('Cash',R.cash)}${ln('🏛️ Bank / UPI / cheque',R.bank)}
       ${Object.entries(R.part).map(([k,v])=>ln('🤝 Paid by '+esc(k),v,'from his own pocket')).join('')}
       ${ln('🏦 Finance companies – paid direct to dealer',D.finT,'',1)}
       ${Object.entries(R.fin).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="row" style="justify-content:space-between;padding:4px 2px 4px 26px;border-bottom:1px dashed #e5e5e5;font-size:13.5px"><span>${esc(k)}</span><span>${rs(v)}</span></div>`).join('')}
@@ -633,7 +643,7 @@ function dealerHisab(){
      ${ln(`🎁 Less: margin money received / adjusted – ${S.nmm} vehicle${S.nmm===1?'':'s'}`,'− '+rs(S.mmT),S.pend>0.5?`<span style="color:var(--amber)">⏳ ${rs(S.pend)} on ${S.npend} vehicle${S.npend>1?'s':''} still to come – counted when you tick “Received / adjusted”</span>`:'all margin money received / adjusted')}
      ${ln(`💹 Less: finance incentive ${incPct()}% received / adjusted – ${D.A.incN} sale${D.A.incN===1?'':'s'}`,'− '+rs(D.A.inc),D.A.incPend>0.5?`<span style="color:var(--amber)">⏳ ${rs(D.A.incPend)} on ${D.A.incPendN} sale${D.A.incPendN>1?'s':''} still to come – counted when you tick it in section 3</span>`:'all incentive received / adjusted')}
      ${ln('= Amount for vehicles',rs(D.A.purchase-S.mmT-D.A.inc),'','font-weight:700')}
-     ${ln('💵 Paid in cash',rs(R.cash))}${ln('🏛️ Paid by bank / UPI / cheque',rs(R.bank))}
+     ${ln('Paid in cash',rs(R.cash))}${ln('🏛️ Paid by bank / UPI / cheque',rs(R.bank))}
      ${Object.entries(R.part).map(([k,v])=>ln('🤝 Paid by '+esc(k),rs(v),'from his own pocket')).join('')}
      ${ln('🏦 Finance companies – paid direct to dealer',rs(D.finT),Object.entries(R.fin).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(k)+' '+rs(v)).join(' · '))}
      ${R.back>0.5?ln('↩ Dealer gave back to us','− '+rs(R.back)):''}
@@ -695,7 +705,7 @@ function posToggle(k){posOpen[k]=!posOpen[k]; const c=$('#posCard'); if(c) c.out
 function posCard(){
   const P=posData(), pos=[], neg=[];
   const row=(k,ic,l,v,sub,col,go_,det)=>({k,ic,l,v,sub,col,go_,det});
-  pos.push(row('cash','💵','Cash in hand',P.cash,'','#1e7b34',"go('cash')"));
+  pos.push(row('cash','📗','Cash in hand',P.cash,'','#1e7b34',"go('cash')"));
   if(Math.abs(P.bank)>0.5) (P.bank>0?pos:neg).push(row('bank','🏛️','Bank / UPI',Math.abs(P.bank),P.bank<0?'more paid from bank than entered in – check Day Book':'',P.bank>0?'#1a56c4':'var(--red)',"go('cash')"));
   if(P.dBal<-0.5) pos.push(row('dealer','🏢','With dealer (advance)',-P.dBal,`purchases ${rs(P.A.purchase)} · paid ${rs(P.A.paid)}`,'#0f766e',"accT='dealer';go('acc')"));
   const ph=P.hp.filter(h=>h.hold>0.5); if(ph.length) pos.push(row('part','🤝','With partners & staff',ph.reduce((a,h)=>a+h.hold,0),ph.map(h=>h.p.name.split(' ')[0]).join(', '),'#a85d00',"accT='partners';go('acc')",ph.map(h=>[h.p.name,h.hold])));
@@ -749,7 +759,7 @@ function vMoney(){
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn dbtn" onclick="pendingReport('pdf')">📄 PDF</button><button class="btn dbtn" onclick="pendingReport('xls')">📊 Excel</button><button class="btn dbtn" onclick="document.getElementById('actCard').scrollIntoView({behavior:'smooth'})">🕒 Activity</button><button class="btn dbtn" onclick="printApp()">🖨 Print</button></div></div>
   ${lenaDena({cash,bank,hp,dBal,FG,finT,duesT,ovdT,tbdT,stkT,ovInT,stk,ovIn,spT})}
   <h3 class="mhd">🏦 With the business</h3><div class="tgrid">
-    ${card('💵','#e6f4ea','Cash in hand',rs(cash),'Cash Book balance',"go('cash')")}
+    ${card('📗','#e6f4ea','Cash in hand',rs(cash),'Cash Book balance',"go('cash')")}
     ${card('🏛️','#e8f0fe','Bank / UPI',rs(bank),'cheque, bank, UPI entries',"go('cash')")}
   </div>
 
@@ -860,7 +870,7 @@ function ctrlReview(D){const R=DB.settings.reviewed||(DB.settings.reviewed={}); 
 function ctrlSummary(D,X){
   const S=DB.sales.filter(s=>s.date===D), dbk=DB.daybook.filter(d=>d.date===D&&!d.old), inn=dbk.filter(d=>d.type==='in'&&!d.fin).reduce((a,d)=>a+num(d.amount),0), out=dbk.filter(d=>d.type==='out'&&d.head!==H.dealer).reduce((a,d)=>a+num(d.amount),0);
   const fin=DB.sales.filter(s=>s.financeReceived&&s.financeRecdDate===D).reduce((a,s)=>a+finRecd(s),0), calls=DB.enquiries.reduce((a,e)=>a+(e.calls||[]).filter(c=>c.date===D).length,0), newE=DB.enquiries.filter(e=>e.date===D).length;
-  return [`*${DB.settings.name} – ${fd(D)}*`,`🏍️ Sold: ${S.length}${S.length?' ('+rs(S.reduce((a,s)=>a+num(s.total),0))+')':''}`,`💵 Money in: ${rs(inn)} · Spent: ${rs(out)}`,`🏦 Finance came: ${rs(fin)}`,`📞 Calls: ${calls} · New enquiries: ${newE}`,
+  return [`*${DB.settings.name} – ${fd(D)}*`,`🏍️ Sold: ${S.length}${S.length?' ('+rs(S.reduce((a,s)=>a+num(s.total),0))+')':''}`,`Money in: ${rs(inn)} · Spent: ${rs(out)}`,`🏦 Finance came: ${rs(fin)}`,`📞 Calls: ${calls} · New enquiries: ${newE}`,
     `💰 Cash in hand: ${rs(X.cash)} · Bank: ${rs(X.bank)}`,...X.hp.filter(h=>h.hold>0.5).map(h=>`   with ${h.p.name}: ${rs(h.hold)}`),`🏦 Finance pending: ${rs(X.finT)} · Customer dues: ${rs(X.duesT)}`,
     `🏢 ${X.dBal>0?'Owe dealer':'Advance with dealer'}: ${rs(Math.abs(X.dBal))} · Stock: ${X.stk.length} (${rs(X.stkT)})`,`📊 Business worth: ${rs(X.worth)}`].join('\n');
 }
@@ -1089,7 +1099,7 @@ function todayCard(D0){
     ${tile('📝','#f3e8fd','New enquiries',newE.length,newE.slice(0,3).map(e=>esc(e.name)).join(', ')+(newE.length>3?' …':''),"go('enq')")}
     ${tile('🏍️','#e6f4ea','Sales',sales.length,sales.length?`${rs(sv)} · ${sales.slice(0,3).map(s=>esc(s.model)).join(', ')}`:'no sale',"go('sales')")}
     ${tile('📦','#fff4e0','Purchase (stock in)',buy.length,buy.length?`${rs(bv)} at cost`:'no purchase',"go('stock')")}
-    ${tile('💵','#e6f4ea','Money received',rs(iv),iv?`sales ${rs(insSale)}${iv-insSale>0.5?` · other ${rs(iv-insSale)}`:''}`:'nothing received',"go('day')")}
+    ${tile('📗','#e6f4ea','Money received',rs(iv),iv?`sales ${rs(insSale)}${iv-insSale>0.5?` · other ${rs(iv-insSale)}`:''}`:'nothing received',"go('day')")}
     ${tile('💸','#fdecec','Money spent',rs(ov),ov?Object.entries(heads).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([k,v])=>`${esc(k.replace(' Expenses',''))} ${rs(v)}`).join(' · '):'no expense',"go('day')")}
     ${tile('🏦','#e0f5f3','Finance came → dealer',rs(fv),fv?`${finIn.length} sale${finIn.length>1?'s':''} · straight to dealer a/c`:'no finance came',"finF='Received';go('fin')")}
     ${tile('🏢','#eef0f3','Paid to dealer',rs(dpv),`total to dealer today ${rs(dpv+fv)}`,"accT='dealer';go('acc')")}
@@ -1155,7 +1165,7 @@ function vDash(){
       <button class="btn dbtn" onclick="stockMatch()">🔍 Stock match</button>
       <button class="btn dbtn" onclick="enqConv()">📈 Enquiry → sale</button>
       <button class="btn dbtn" onclick="smFrom=smTo='';saleMoney()">💰 Sale money</button>
-      <button class="btn dbtn" onclick="mrFrom=mrTo='';cfReport()">💵🏦 Cash vs Finance margin</button>
+      <button class="btn dbtn" onclick="mrFrom=mrTo='';cfReport()">🏦 Cash vs Finance margin</button>
       <button class="btn dbtn" onclick="go('money')">🎛️ Control Room</button>
       <button class="btn dbtn" onclick="newSale()">🏍️ New sale</button>
       <button class="btn dbtn" onclick="purNew()">🛒 Purchase</button>
@@ -1171,7 +1181,7 @@ function vDash(){
     ${kpi('🏍️','Sold this month',`${monthSales.length}`,`${rs(monthSales.reduce((a,s)=>a+num(s.total),0))} · today ${todaySales.length}`,'',"go('sales')")}
     ${kpi('📈','Margin this month',mk.length?(mT<0?'− ':'')+rs(Math.abs(mT)):'—',mk.length?`${mk.length} of ${monthSales.length} sales · avg ${rs(Math.round(mT/mk.length))}${loss?` · <b style="color:var(--red)">${loss} loss</b>`:''}`:'enter prices / RTO to see',mT<0?'var(--red)':'var(--green)',"mrFrom=today().slice(0,8)+'01';mrTo='';mrM='';mrF='';marginReport()")}
     ${kpi('📦','Vehicles in stock',inStock.length,stockVal?`${rs(stockVal)} at cost`:'','var(--red)',"go('stock')")}
-    ${kpi('💵','Cash in hand',rs(bal.cash),`Cash + bank ${rs(bal.total)}`,'',"go('cash')")}
+    ${kpi('📗','Cash in hand',rs(bal.cash),`Cash + bank ${rs(bal.total)}`,'',"go('cash')")}
     ${kpi('🏦','Finance pending',rs(finPendT),`${finPend.length} sales${finOld.length?` · <b style="color:var(--red)">${finOld.length} over 30d</b>`:''}`,'var(--amber)',"finF='Pending';go('fin')")}
     ${kpi('🧾','Customer dues',rs(duesT),`${dues.length} customers`,'var(--red)',"go('dues')")}
     ${kpi('🏢','Dealer balance',rs(Math.abs(dBal)),dBal>=0?'to pay dealer':'paid in advance',dBal>0.5?'var(--red)':'var(--green)',"accT='dealer';go('acc')")}
@@ -1696,7 +1706,7 @@ function cfReport(){
     ${X.loss||X.zero||X.low?`<div class="sub2" style="color:var(--red)">${[X.loss?X.loss+' in loss':'',X.zero?X.zero+' no margin':'',X.low?X.low+' low margin':''].filter(Boolean).join(' · ')}</div>`:''}${X.na?`<div class="sub2" style="color:var(--amber)">${X.na} without rate/price – not counted</div>`:''}</div>`;
   const list=(A,emptyT)=>A.length?`<div class="tablewrap" style="max-height:40vh"><table class="nice"><thead><tr><th>Sale date</th><th>Customer</th><th>Vehicle</th>${A===D.F?'<th>Financer</th>':''}<th class="num">Bought at</th><th class="num">Sold at</th><th class="num">Margin</th><th class="num">%</th></tr></thead><tbody>
     ${A.slice().sort((a,b)=>(a.m??1e12)-(b.m??1e12)).map(r=>`<tr class="click" onclick="goEdit('viewSale','${r.x.id}','cfReport')" style="${r.k==='loss'?'background:#fff5f5':r.k==='zero'||r.k==='low'?'background:#fffaf0':''}"><td>${fd(r.x.date)}</td><td>${esc(r.x.name)}</td><td>${esc(r.x.model)}</td>${A===D.F?`<td>${esc(r.x.financer||'')}</td>`:''}<td class="num">${r.cost!=null?rs(r.cost):'<span style="color:var(--amber)">no rate</span>'}</td><td class="num">${num(r.x.price)?rs(r.x.price):'—'}</td><td class="num">${r.m==null?'—':sg(r.m)}</td><td class="num">${r.pct!=null?r.pct.toFixed(1)+'%':'—'}</td></tr>`).join('')}</tbody></table></div>`:`<p class="muted">${emptyT}</p>`;
-  openDlg('💵🏦 Cash vs Finance – margin report',`
+  openDlg('🏦 Cash vs Finance – margin report',`
    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
     <label style="margin:0">From<input type="date" style="width:auto" value="${mrFrom}" onchange="mrFrom=this.value;cfReport()"></label>
     <label style="margin:0">To<input type="date" style="width:auto" value="${mrTo}" onchange="mrTo=this.value;cfReport()"></label>
@@ -1704,14 +1714,14 @@ function cfReport(){
     <button class="btn plain sm" onclick="(()=>{const d=new Date(today());d.setDate(0);mrTo=d.toISOString().slice(0,10);mrFrom=mrTo.slice(0,8)+'01'})();cfReport()">Last month</button>
     <button class="btn plain sm" onclick="mrFrom=mrTo='';cfReport()">All dates</button>
     <span class="sub2">${mrFrom||mrTo?`${mrFrom?fd(mrFrom):'start'} to ${mrTo?fd(mrTo):'today'}`:'All dates'}</span></div>
-   <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px">${card('Cash sales','💵',D.SC,'#127a2e')}${card('Finance sales','🏦',D.SF,'#1d4ed8')}${card('Total (both)','∑',D.ST,'#b30000')}</div>
+   <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px">${card('Cash sales','🏍️',D.SC,'#127a2e')}${card('Finance sales','🏦',D.SF,'#1d4ed8')}${card('Total (both)','∑',D.ST,'#b30000')}</div>
    <h3 style="margin:4px 0 6px">How many vehicles at what margin</h3>
-   <div class="tablewrap" style="margin-bottom:12px"><table class="nice"><thead><tr><th>Margin per vehicle</th><th class="num">💵 Cash – vehicles</th><th class="num">Cash – margin</th><th class="num">🏦 Finance – vehicles</th><th class="num">Finance – margin</th><th class="num">Total vehicles</th><th class="num">Total margin</th></tr></thead><tbody>
+   <div class="tablewrap" style="margin-bottom:12px"><table class="nice"><thead><tr><th>Margin per vehicle</th><th class="num">Cash – vehicles</th><th class="num">Cash – margin</th><th class="num">🏦 Finance – vehicles</th><th class="num">Finance – margin</th><th class="num">Total vehicles</th><th class="num">Total margin</th></tr></thead><tbody>
    ${CF_B.map((b,i)=>`<tr style="${i<2&&(D.BT[i][1])?'background:#fff5f5':''}"><td><b>${b[0]}</b></td><td class="num">${D.BC[i][1]||'—'}</td><td class="num">${D.BC[i][1]?sg(D.BC[i][2]):'—'}</td><td class="num">${D.BF[i][1]||'—'}</td><td class="num">${D.BF[i][1]?sg(D.BF[i][2]):'—'}</td><td class="num"><b>${D.BT[i][1]||'—'}</b></td><td class="num">${D.BT[i][1]?sg(D.BT[i][2]):'—'}</td></tr>`).join('')}
    ${D.ST.na?`<tr><td style="color:var(--amber)">Rate / price not entered</td><td class="num">${D.SC.na||'—'}</td><td></td><td class="num">${D.SF.na||'—'}</td><td></td><td class="num">${D.ST.na}</td><td></td></tr>`:''}</tbody>
    <tfoot><tr class="tot"><td>Total</td><td class="num">${D.SC.n}</td><td class="num">${sg(D.SC.m)}</td><td class="num">${D.SF.n}</td><td class="num">${sg(D.SF.m)}</td><td class="num">${D.ST.n}</td><td class="num">${sg(D.ST.m)}</td></tr>
    <tr><td>Average margin per vehicle</td><td></td><td class="num">${av(D.SC)}</td><td></td><td class="num">${av(D.SF)}</td><td></td><td class="num">${av(D.ST)}</td></tr></tfoot></table></div>
-   <details open><summary style="cursor:pointer;font-weight:700;margin:6px 0">💵 Cash sales – ${D.C.length} vehicles (lowest margin first)</summary>${list(D.C,'No cash sale in this period.')}</details>
+   <details open><summary style="cursor:pointer;font-weight:700;margin:6px 0">Cash sales – ${D.C.length} vehicles (lowest margin first)</summary>${list(D.C,'No cash sale in this period.')}</details>
    <details open><summary style="cursor:pointer;font-weight:700;margin:10px 0 6px">🏦 Finance sales – ${D.F.length} vehicles (lowest margin first)</summary>${list(D.F,'No finance sale in this period.')}</details>
    <p class="note">Margin = sale price (on-road) − RTO / insurance / HSRP − discount − purchase rate. Accessories not counted. Cash sale = no finance amount on the sale; finance sale = finance amount entered.</p>`,
   `<button class="btn plain" onclick="pdfExport('cashfin')">📄 PDF</button><button class="btn plain" onclick="csv('cashfin')">📊 Excel</button><button class="btn plain" onclick="dlg.close();mrT='';marginReport()">📈 Full margin list</button><button class="btn" onclick="dlg.close()">Close</button>`);
@@ -1766,7 +1776,7 @@ function waText(D){
   const L=[`*${DB.settings.name||'Deep Honda'} – ${fd(D)}*`,'',
     `🏍️ Sales: ${S.length}`+(S.length?'\n'+S.map(s=>`   • ${s.name||''} – ${s.model||''}${num(s.finance)>0?' (finance '+(txt(s.financer)||'')+')':' (cash)'}`).join('\n'):''),
     `📦 Purchase: ${P.length}`+(P.length?' – '+Object.entries(P.reduce((a,v)=>(a[v.model||'?']=(a[v.model||'?']||0)+1,a),{})).map(([m,n])=>m+' '+n).join(', '):''),
-    `💵 Money in: cash ${rs(cin)} · bank/UPI ${rs(bin)}`, `💸 Money out: ${rs(out)}`,
+    `Money in: Cash ${rs(cin)} · Online ${rs(bin)}`, `💸 Money out: ${rs(out)}`,
     `🏦 Finance received: ${F.length}${F.length?' – '+rs(F.reduce((a,s)=>a+num(s.financeRecdAmt||s.finance),0)):''}`,
     `📞 Calls: ${C.length} · new enquiries: ${newE}`,
     `📦 Stock now: ${stk.length} vehicles`, `⏳ Finance pending: ${finP.length} – ${rs(finP.reduce((a,s)=>a+num(s.finance),0))}`];
@@ -1794,7 +1804,7 @@ function stockMatch(){ const R=smRun(), ok=R.res.filter(r=>r.ok), extra=R.res.fi
    ${ok.length?`<details style="margin-top:10px"><summary>✓ Matched (${ok.length})</summary>${ok.map(r=>`<div style="padding:3px 0">${vl(r.v)}</div>`).join('')}</details>`:''}`:''}`,
   `<button class="btn" onclick="dlg.close()">Close</button>`) }
 // ---- 3. Incomplete / wrong entries ----
-function chkList(){ const P=[], add=(ic,t,go_)=>P.push([ic,t,go_]);
+function chkRaw(){ const P=[], add=(ic,t,go_)=>P.push([ic,t,go_]);
   DB.sales.forEach(s=>{ const nm=`${esc(s.name||'')} (sale challan ${esc(s.schallan||'—')})`;
     if(!num(s.price)) add('🏍️',`Sale price ₹0 – ${nm}`,`editSale('${s.id}')`);
     if(num(s.finance)>0&&['','?'].includes(txt(s.financer))) add('🏦',`Financer not written – ${nm}`,`editSale('${s.id}')`);
@@ -1808,8 +1818,13 @@ function chkList(){ const P=[], add=(ic,t,go_)=>P.push([ic,t,go_]);
   Object.entries(K).filter(([,L])=>L.length>1).forEach(([k,L])=>add('🔑',`Key no. ${esc(k)} on ${L.length} vehicles – challan ${L.map(v=>esc(v.challan||'—')).join(', ')}`,`editStock('${L[1].id}')`));
   DB.enquiries.forEach(e=>{ const seen={}; (e.calls||[]).forEach(c=>{const k=[c.date,c.said,txt(c.note)].join('|'); if(seen[k]) add('📞',`Same call entered twice – ${esc(e.name||'')} ${eNo(e)} on ${fd(c.date)}`,`callDlg('${e.id}')`); seen[k]=1}) });
   return P }
-function chkDlg(){ const P=chkList();
-  openDlg(`⚠ Entries to complete / check (${P.length})`,P.length?`<p class="note" style="margin-top:0">Tap a line to open and correct it.</p>${P.map(([ic,t,g])=>`<div class="row click" style="justify-content:space-between;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer" onclick="dlg.close();${g}"><span>${ic} ${t}</span><span class="sub2">open →</span></div>`).join('')}`:'<div class="empty">✓ Everything looks complete.</div>',`<button class="btn" onclick="dlg.close()">Close</button>`) }
+function chkList(){ const I=chkIgn(); return [...chkRaw(),...chkMore()].filter(p=>!I.has(p[1])) }
+function chkDlg(){ const I=chkIgn(), A=[...chkRaw(),...chkMore()], P=A.filter(p=>!I.has(p[1])), H=A.filter(p=>I.has(p[1])), L=chkHid?H:P; window._chkL=L;
+  openDlg(`🩺 Data check (${P.length})`,`<p class="note" style="margin-top:0">Tap a line to open and correct it. If it is really right, press <b>✔ It is OK</b> – it will not be shown again.</p>
+  ${L.length?L.map(([ic,t,g],i)=>`<div class="row" style="justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:1px solid var(--line);flex-wrap:nowrap"><span style="cursor:pointer;flex:1" onclick="dlg.close();${g}">${ic} ${t} <span class="sub2">open →</span></span>${VIEWER?'':chkHid?`<button class="btn plain sm" style="white-space:nowrap" onclick="chkBack(${i})">↺ Show again</button>`:`<button class="btn plain sm" style="white-space:nowrap" onclick="chkOk(${i})">✔ It is OK</button>`}</div>`).join(''):`<div class="empty">${chkHid?'Nothing hidden.':'✓ Everything looks complete.'}</div>`}
+  ${H.length||chkHid?`<p style="margin-top:10px"><a href="#" onclick="chkHid=!chkHid;chkDlg();return false">${chkHid?'← Back to the list':`Show hidden (“It is OK”) – ${H.length}`}</a></p>`:''}
+  ${!VIEWER&&CLOUD&&cloudReady?`<h3 style="margin:16px 0 6px">📶 Phones & logins</h3><div id="hbBox"><p class="muted">⏳ Loading…</p></div>`:''}`,`<button class="btn" onclick="dlg.close()">Close</button>`);
+  setTimeout(()=>{try{hbTable()}catch(e){}},0); hdrCounts() }
 // ---- 4. Profit – model-wise & month-wise ----
 let pfFrom='', pfTo='';
 function pfRows(){ return DB.sales.filter(s=>(!pfFrom||s.date>=pfFrom)&&(!pfTo||s.date<=pfTo)).map(s=>{ const st=DB.stock.find(v=>v.id===s.stockId)||{}, c=saleCost(s), g=saleChg(s), m=num(s.price)&&c!=null?num(s.price)-(g?g.v:0)-num(s.discount)-c:null, mm=num(st.mm), inc=incBase(s)>0?incAmt(s):0;
@@ -1860,7 +1875,7 @@ function marginReport(){
     ${mrFrom||mrTo||mrM||mrF||mrT?`<button class="btn plain sm" onclick="mrFrom=mrTo=mrM=mrF=mrT='';marginReport()">✕ Clear</button>`:''}</div>
    <h3 style="margin:2px 0 6px">Cash vs Finance – margin</h3>
    <div class="tablewrap" style="margin-bottom:12px"><table class="nice"><thead><tr><th>Sale type</th><th class="num">Vehicles</th><th class="num">Bought for</th><th class="num">Sold for</th><th class="num">Total margin</th><th class="num">Avg margin / vehicle</th><th class="num">Margin %</th><th class="num">Loss</th><th class="num">No margin</th><th class="num">Low</th><th class="num">Data missing</th></tr></thead><tbody>
-   ${mrSplit().map(([t,X,k])=>{const sg=v=>`<b style="color:${v<0?'var(--red)':'var(--green)'}">${v<0?'−':''}${rs(Math.abs(v))}</b>`; return `<tr class="click" style="${k==='all'?'background:#f7f7f7;font-weight:700':''}${(k==='all'?'':k===''?(mrT==='cash'?';outline:2px solid var(--red)':''):(mrT==='fin'?';outline:2px solid var(--red)':''))}" onclick="mrT='${k==='all'?'':k===''?'cash':'fin'}';marginReport()" title="Show these sales"><td>${k==='fin'?'🏦 ':k===''?'💵 ':'∑ '}${t}</td><td class="num">${X.n}</td><td class="num">${rs(X.cost)}</td><td class="num">${rs(X.sale)}</td><td class="num">${sg(X.m)}</td><td class="num">${X.k?sg(Math.round(X.m/X.k)):'—'}</td><td class="num">${X.cost?(X.m*100/X.cost).toFixed(1)+'%':'—'}</td><td class="num" style="color:var(--red)">${X.loss||'—'}</td><td class="num">${X.zero||'—'}</td><td class="num">${X.low||'—'}</td><td class="num">${X.na||'—'}</td></tr>`}).join('')}</tbody></table></div>
+   ${mrSplit().map(([t,X,k])=>{const sg=v=>`<b style="color:${v<0?'var(--red)':'var(--green)'}">${v<0?'−':''}${rs(Math.abs(v))}</b>`; return `<tr class="click" style="${k==='all'?'background:#f7f7f7;font-weight:700':''}${(k==='all'?'':k===''?(mrT==='cash'?';outline:2px solid var(--red)':''):(mrT==='fin'?';outline:2px solid var(--red)':''))}" onclick="mrT='${k==='all'?'':k===''?'cash':'fin'}';marginReport()" title="Show these sales"><td>${k==='fin'?'🏦 ':k===''?'':'∑ '}${t}</td><td class="num">${X.n}</td><td class="num">${rs(X.cost)}</td><td class="num">${rs(X.sale)}</td><td class="num">${sg(X.m)}</td><td class="num">${X.k?sg(Math.round(X.m/X.k)):'—'}</td><td class="num">${X.cost?(X.m*100/X.cost).toFixed(1)+'%':'—'}</td><td class="num" style="color:var(--red)">${X.loss||'—'}</td><td class="num">${X.zero||'—'}</td><td class="num">${X.low||'—'}</td><td class="num">${X.na||'—'}</td></tr>`}).join('')}</tbody></table></div>
    <div class="stats" style="margin-bottom:12px">
     ${box('','Vehicles sold',S.n,S.na?`${S.k} with full data`:'')}
     ${box('','Bought for (total)',rs(S.cost),'purchase rate')}
@@ -1872,7 +1887,7 @@ function marginReport(){
     ${box('','Data missing',S.na,'rate / price not entered','#555','na')}</div>
    <div class="tablewrap" style="max-height:58vh"><table class="nice"><thead><tr><th>Sale date</th><th>Sale challan</th><th>Customer</th><th>Vehicle</th><th>Bought on</th><th class="num">Bought at</th><th class="num">Sold at</th><th class="num">RTO / ins.</th><th class="num">Discount</th><th class="num">Margin</th><th class="num">Margin %</th><th>Status</th></tr></thead><tbody>
    ${L.map(r=>`<tr class="click" onclick="if(!event.target.closest('a,button')){goEdit('viewSale','${r.x.id}','marginReport')}" style="${r.k==='loss'?'background:#fff5f5':r.k==='zero'?'background:#fff8f0':''}">
-     <td>${fd(r.x.date)}</td><td><b>${esc(r.x.schallan||'—')}</b><div class="sub2">Rcpt #${r.x.inv}</div></td><td>${esc(r.x.name)}<div class="sub2">${isFinS(r.x)?`🏦 Finance · ${esc(r.x.financer||'')}`:'💵 Cash'}</div></td>
+     <td>${fd(r.x.date)}</td><td><b>${esc(r.x.schallan||'—')}</b><div class="sub2">Rcpt #${r.x.inv}</div></td><td>${esc(r.x.name)}<div class="sub2">${isFinS(r.x)?`🏦 Finance · ${esc(r.x.financer||'')}`:'Cash'}</div></td>
      <td>${esc(r.x.model)} <span class="sub2">${esc(r.x.colour||'')}</span><div class="sub2 mono">${esc(r.x.chassis||'')}</div></td>
      <td>${r.st.date?fd(r.st.date):'—'}${r.days!==''?`<div class="sub2">${r.days} days in stock</div>`:''}</td>
      <td class="num">${r.cost!=null?rs(r.cost):`<a href="#" onclick="${r.st.id?`goEdit('editStock','${r.st.id}','marginReport')`:"dlg.close();go('stock')"};return false" style="color:var(--amber)">+ Rate</a>`}</td>
@@ -1882,7 +1897,7 @@ function marginReport(){
      <td>${pill(r.k)}${r.k==='na'?`<div class="sub2">${mrWhy(r.why)}</div>`:''}</td></tr>`).join('')||'<tr><td colspan="12" class="muted">No sales for this choice.</td></tr>'}</tbody>
    <tfoot><tr class="tot"><td colspan="5">Total (${S.n} vehicles${S.na?`, margin on ${S.k}`:''})</td><td class="num">${rs(S.cost)}</td><td class="num">${rs(S.sale)}</td><td class="num">${rs(S.chg)}</td><td class="num">${rs(S.disc)}</td><td class="num">${(S.m<0?'−':'')+rs(Math.abs(S.m))}</td><td class="num">${S.cost?(S.m*100/S.cost).toFixed(1)+'%':'—'}</td><td></td></tr></tfoot></table></div>
    <p class="note">Margin = sale price (on-road) − RTO / insurance / HSRP − discount − purchase rate. Accessories are not counted. Low margin = below ${rs(lowM())} (change in Settings).</p>`,
-  `<button class="btn plain" style="margin-right:auto" onclick="dlg.close();cfReport()">💵🏦 Cash vs Finance report</button><button class="btn plain" onclick="pdfExport('margin')">📄 PDF</button><button class="btn plain" onclick="csv('margin')">📊 Excel</button><button class="btn" onclick="dlg.close()">Close</button>`);
+  `<button class="btn plain" style="margin-right:auto" onclick="dlg.close();cfReport()">🏦 Cash vs Finance report</button><button class="btn plain" onclick="pdfExport('margin')">📄 PDF</button><button class="btn plain" onclick="csv('margin')">📊 Excel</button><button class="btn" onclick="dlg.close()">Close</button>`);
   dlg.style.maxWidth='1300px'; dlg.style.width='97vw'; dlg.addEventListener('close',()=>{dlg.style.maxWidth='';dlg.style.width=''},{once:true});
 }
 // ===== 💰 Sale money: where the money of each sale came from and where it is =====
@@ -1982,7 +1997,7 @@ function vSales(){
   $('#app').innerHTML=`<div class="card"><div class="row" style="margin-bottom:14px;row-gap:10px"><h2 class="grow" style="margin:0;min-width:160px">Sale register</h2>
   <input placeholder="Search name / mobile / chassis…" style="max-width:260px" value="${esc(salesQ)}" oninput="salesQ=this.value;salesList()">
   ${holders().length?`<select style="width:auto" onchange="salesW=this.value;salesList()"><option value="">Money with: all</option><option value="biz" ${salesW==='biz'?'selected':''}>Money with: Business</option>${holders().map(p=>`<option value="${p.id}" ${salesW===p.id?'selected':''}>Money with: ${esc(p.name)}</option>`).join('')}</select>`:''}
-  <button class="btn sm" id="npBtn" style="display:none;background:#fdecec;color:var(--red);border-color:#f3b4b4" onclick="salesNP=!salesNP;salesList()"></button><button class="btn sm rep" onclick="smFrom=smTo='';saleMoney()">💰 Sale money</button><button class="btn sm rep" onclick="marginReport()">📈 Margin report</button><button class="btn sm rep2" onclick="mrFrom=mrTo='';cfReport()">💵🏦 Cash vs Finance margin</button><button class="btn plain sm" onclick="csv('sales')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('sales')">📄 PDF</button>${impBtn('sales')}${photoBtn('aiSale','Sales from bill photos (many at once)')}${CLOUD?`<button class="btn plain sm" onclick="staffEntries()">🧾 Staff entries (${FINQ.length})</button>`:''}<button class="btn" onclick="newSale()">+ New sale</button></div><div id="salesList"></div></div>`;
+  <button class="btn sm" id="npBtn" style="display:none;background:#fdecec;color:var(--red);border-color:#f3b4b4" onclick="salesNP=!salesNP;salesList()"></button><button class="btn sm rep" onclick="smFrom=smTo='';saleMoney()">💰 Sale money</button><button class="btn sm rep" onclick="marginReport()">📈 Margin report</button><button class="btn sm rep2" onclick="mrFrom=mrTo='';cfReport()">🏦 Cash vs Finance margin</button><button class="btn plain sm" onclick="csv('sales')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('sales')">📄 PDF</button>${impBtn('sales')}${photoBtn('aiSale','Sales from bill photos (many at once)')}${CLOUD?`<button class="btn plain sm" onclick="staffEntries()">🧾 Staff entries (${FINQ.length})</button>`:''}<button class="btn" onclick="newSale()">+ New sale</button></div><div id="salesList"></div></div>`;
   salesList(); const tw=soldTwin().length, b=dupBanner()+finBanner()+(tw?`<div class="warn" style="cursor:pointer" onclick="twinReview()">⚠ <b>${tw} sold vehicle${tw>1?'s are':' is'} still showing in stock</b> (entered twice). <u>Click to fix</u></div>`:''); if(b) $('#app').insertAdjacentHTML('afterbegin',b);
 }
 function salesList(){
@@ -3648,11 +3663,11 @@ function hisab(){
       <div class="stat" style="border-top:4px solid #b30000"><div class="k">Cash in hand on ${fd(hsTo||t)}</div><div class="v">${rs(cashBox+hold)}</div><div class="sub2">cash box + partners & staff</div></div>
       <div class="stat"><div class="k">Showroom cash box</div><div class="v">${sg(cashBox)}</div><div class="sub2">no partner name on entry</div></div>
       <div class="stat"><div class="k">With partners & staff</div><div class="v">${sg(hold)}</div><div class="sub2">${HH.map(h=>esc(h.name)+' '+rs(P[h.id]?P[h.id].cl:0)).join(' · ')}</div></div></div>
-    ${innerWidth<=700?`<div class="hscards">${places.map(k=>{const x=P[k]; return `<div class="hscard click" onclick="hsT='day';hsWho='${k}';hisab()"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><b>${k==='box'?'💵 ':k==='bank'?'🏦 ':'👤 '}${esc(hsName(k))}</b><span style="font-size:17px">${sg(x.cl)}</span></div>
+    ${innerWidth<=700?`<div class="hscards">${places.map(k=>{const x=P[k]; return `<div class="hscard click" onclick="hsT='day';hsWho='${k}';hisab()"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><b>${k==='box'?'':k==='bank'?'🏦 ':'👤 '}${esc(hsName(k))}</b><span style="font-size:17px">${sg(x.cl)}</span></div>
       <div class="sub2">${hsFrom?'Opening '+rs(x.op)+' · ':''}<span style="color:var(--green)">got ${rs(x.i)}</span> · <span style="color:var(--red)">paid ${rs(x.o)}</span>${x.hand?' · gave back '+rs(x.hand):''}${k==='bank'?' · not cash in hand':''}</div></div>`}).join('')}
       <div class="hscard" style="background:#fff7e6"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b>Cash in hand</b><b style="font-size:17px">${rs(cashBox+hold)}</b></div></div></div>`:`
     <div class="tablewrap"><table class="nice"><thead><tr><th>Who / where</th><th class="num">Opening${hsFrom?'<div class="sub2" style="text-transform:none">'+fd(hsFrom)+'</div>':''}</th><th class="num">Received</th><th class="num">Paid out</th><th class="num">Given back to business</th><th class="num">Closing${'<div class="sub2" style="text-transform:none">'+fd(hsTo||t)+'</div>'}</th></tr></thead><tbody>
-    ${places.map(k=>{const x=P[k]; return `<tr class="click" onclick="hsT='day';hsWho='${k}';hisab()" title="Open day-wise entries"><td><b>${k==='box'?'💵 ':k==='bank'?'🏦 ':'👤 '}${esc(hsName(k))}</b>${k==='bank'?'<div class="sub2">not cash in hand</div>':''}</td><td class="num">${hsFrom?sg(x.op):'—'}</td><td class="num" style="color:var(--green)">${x.i?rs(x.i):'—'}${x.sale?`<div class="sub2">sales ${rs(x.sale)}</div>`:''}</td><td class="num" style="color:var(--red)">${x.o?rs(x.o):'—'}</td><td class="num">${x.hand?rs(x.hand):'—'}</td><td class="num" style="font-size:15px">${sg(x.cl)}</td></tr>`}).join('')}</tbody>
+    ${places.map(k=>{const x=P[k]; return `<tr class="click" onclick="hsT='day';hsWho='${k}';hisab()" title="Open day-wise entries"><td><b>${k==='box'?'':k==='bank'?'🏦 ':'👤 '}${esc(hsName(k))}</b>${k==='bank'?'<div class="sub2">not cash in hand</div>':''}</td><td class="num">${hsFrom?sg(x.op):'—'}</td><td class="num" style="color:var(--green)">${x.i?rs(x.i):'—'}${x.sale?`<div class="sub2">sales ${rs(x.sale)}</div>`:''}</td><td class="num" style="color:var(--red)">${x.o?rs(x.o):'—'}</td><td class="num">${x.hand?rs(x.hand):'—'}</td><td class="num" style="font-size:15px">${sg(x.cl)}</td></tr>`}).join('')}</tbody>
     <tfoot><tr class="tot"><td>Cash in hand (cash box + partners & staff)</td><td class="num">${hsFrom?rs(P.box.op+HH.reduce((a,h)=>a+(P[h.id]?P[h.id].op:0),0)):''}</td><td></td><td></td><td></td><td class="num">${rs(cashBox+hold)}</td></tr></tfoot></table></div>`}`;
   const D=hsDays(), dayRows=g=>g.rows.filter(d=>!hsWho||hsEff(d).some(([k])=>k===hsWho)||hsWhere(d)===hsWho);
   const secDay=()=>`<div class="tablewrap" ${hsT==='day'?'style="max-height:60vh"':''}><table class="nice hsday"><thead><tr><th>Particulars</th><th>Head</th><th>Who / where</th><th class="num">In ₹</th><th class="num">Out ₹</th></tr></thead><tbody>
@@ -3690,7 +3705,7 @@ function hisab(){
   if(hsT==='all') body=H3('1. Who has the money','opening → received → paid → closing, for each person')+secPos()+H3('2. Day book – day by day','every entry, with each person\'s balance at the end of the day (latest day first)')+secDay()+H3('3. Partner-wise – what each one got and paid')+secPartner()+H3('4. Expenses by head – who paid')+secExp()+H3('5. Money that reached the dealer')+secDealer()+H3('6. Vehicle money – who received it')+secVeh();
   else body=({pos:secPos,day:secDay,part:secPartner,exp:secExp,dealer:secDealer,veh:secVeh}[hsT]||secPos)();
   const keepScroll=document.querySelector('#dlgB')&&dlg.open&&document.querySelector('#dlgT').textContent.startsWith('🤝')?document.querySelector('#dlgB').scrollTop:0;
-  openDlg('🤝 Partner Settlement',`<div class="hsx">${bar}<div class="hstabs">${tab('all','📒 Full statement')}${tab('pos','💵 Who has the money')}${tab('day','📅 Day book')}${tab('part','👤 Partner-wise')}${tab('exp','🧾 Expenses')}${tab('dealer','🏢 Dealer')}${tab('veh','🏍️ Vehicle money')}</div>${body}
+  openDlg('🤝 Partner Settlement',`<div class="hsx">${bar}<div class="hstabs">${tab('all','📒 Full statement')}${tab('pos','Who has the money')}${tab('day','📅 Day book')}${tab('part','👤 Partner-wise')}${tab('exp','🧾 Expenses')}${tab('dealer','🏢 Dealer')}${tab('veh','🏍️ Vehicle money')}</div>${body}
     <p class="note">Every entry comes from the Day Book. An entry with no partner name counts in the showroom cash box. Finance money goes straight to the dealer, so it is not cash with anyone. To correct a person's balance, fix “Paid by / Received by” on that entry in the Day Book.</p></div>`,
     `<button class="btn plain" onclick="pdfExport('hisab')">📄 PDF (full statement)</button><button class="btn plain" onclick="csv('hisab')">📊 Excel</button><button class="btn" onclick="dlg.close()">Close</button>`);
   dlg.style.maxWidth='1250px'; dlg.style.width='97vw'; dlg.addEventListener('close',()=>{dlg.style.maxWidth='';dlg.style.width=''},{once:true});
@@ -3713,7 +3728,7 @@ function pdfData(which){
   }
   if(which==='dealer'){
     const D=dealerBreak(), Rr=D.R, L=dealerLedger(), adv=D.bal<-0.5, sgn=v=>(v<0?'− ':'')+rs(Math.abs(v));
-    const pre=[['💵 Cash',rs(Rr.cash)],['🏛️ Bank / UPI / cheque',rs(Rr.bank)],...Object.entries(Rr.part).map(([k,v])=>['🤝 Paid by '+k,rs(v)]),['🏦 Finance companies – direct to dealer',rs(D.finT)],
+    const pre=[['Cash',rs(Rr.cash)],['🏛️ Bank / UPI / cheque',rs(Rr.bank)],...Object.entries(Rr.part).map(([k,v])=>['🤝 Paid by '+k,rs(v)]),['🏦 Finance companies – direct to dealer',rs(D.finT)],
       ...Object.entries(Rr.fin).sort((a,b)=>b[1]-a[1]).map(([k,v])=>['      '+k,rs(v)]),...(Rr.back>0.5?[['↩ Dealer gave back','− '+rs(Rr.back)]]:[]),['TOTAL PAID TO DEALER',rs(D.A.paid)],[`🏍️ Vehicles purchased (${D.n})${D.A.noCost?` – ${D.A.noCost} without price`:''}`,rs(D.A.purchase)],...(D.A.mm?[[`🎁 Less: margin money from dealer (${D.A.mmN} vehicles)`,'− '+rs(D.A.mm)]]:[]),...(D.A.inc?[[`💹 Less: finance incentive ${incPct()}% (${D.A.incN} sales)`,'− '+rs(D.A.inc)]]:[]),
       [adv?'BALANCE – our money lying with dealer':'BALANCE – we have to pay dealer',rs(Math.abs(D.bal))]];
     return {brand:'hc',title:'Dealer account – '+(DB.settings.dealerName||'Dealer'),sub:'As on '+fd(today())+' · '+(adv?'Our money with dealer ':'To pay dealer ')+rs(Math.abs(D.bal)),
@@ -4735,13 +4750,13 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=119;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-23T10:05';
+const APP_NO=121;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-23T16:00';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
   const made=fmtIST(new Date(APP_BUILD+'+05:30')), up=location.protocol.startsWith('http')&&document.lastModified?new Date(document.lastModified):null;
-  el.innerHTML=`Honda Chhachhrauli · <b>Update No. ${APP_NO}</b><span class="vmeta"> · updated ${esc(up&&!isNaN(up)?fmtIST(up):made)}</span>${NEWVER?` · <a href="#" onclick="appRefresh();return false" style="color:#fff;background:#0a7a2f;padding:1px 8px;border-radius:999px;text-decoration:none;font-weight:700">🔄 Newer version uploaded ${esc(NEWVER)} – tap to update</a>`:''}`;
+  el.innerHTML=`Honda Chhachhrauli · <b>Update No. ${APP_NO}</b><span class="vmeta"> · updated ${esc(up&&!isNaN(up)?fmtIST(up):made)}</span>${NEWVER&&!STAFF&&!VIEWER?` · <a href="#" onclick="appRefresh();return false" style="color:#fff;background:#0a7a2f;padding:1px 8px;border-radius:999px;text-decoration:none;font-weight:700">🔄 Newer version uploaded ${esc(NEWVER)} – tap to update</a>`:''}`;
 }
 let NEWVER='';
 async function verCheck(){
@@ -4754,10 +4769,11 @@ function whoChip(){const c=$('#hWho'); if(!c) return; const on=CLOUD&&(cloudRead
   const me=String(cloudEmail).toLowerCase();
   if(STAFF){ const P=MYP?[['fin','Finance'],['sale','New Sale'],['enq','Enquiries']].filter(([k])=>MYP[k]).map(x=>x[1]).join(', '):'';
     c.innerHTML=`👤 <span><b>${esc(MYNAME||me.split('@')[0])}</b> · Employee${P?` (${P})`:''}<br><span class="em">${esc(me)}</span></span>`; }
+  else if(VIEWER){ const u=accUsers().find(x=>x.email===me); c.innerHTML=`👁 <b>View only</b>${u?' · '+esc(u.name):''}`; c.title=me; }
   else { const own=emList(DB.settings.ruleAdmins||'').includes(me), u=accUsers().find(x=>x.email===me);
     c.innerHTML=`${own||!u?'👑':'⭐'} <b>${own||!u?'Owner':esc(u.name)}</b>`; c.title=me; }   // No. 105: just "Owner" 
 }
-function setSync(s){whoChip();verLine();const ho=$('#hOut'); if(ho) ho.classList.toggle('hide',!(CLOUD&&(cloudReady||STAFF))); const hr=$('#hRep'); if(hr) hr.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady)); const hp=$('#hPur'); if(hp) hp.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady));if(s!==undefined)SYNC_ST=s;const t=syncLabel();const a=$('#sync');if(a)a.textContent=t;const b=$('#sync2');if(b)b.textContent=t}
+function setSync(s){whoChip();verLine();const ho=$('#hOut'); if(ho) ho.classList.toggle('hide',!(CLOUD&&(cloudReady||STAFF))); const hr=$('#hRep'); if(hr) hr.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady)); const hp=$('#hPur'); if(hp) hp.classList.toggle('hide',STAFF||VIEWER||(CLOUD&&!cloudReady));const hm=$('#hMsg'); if(hm) hm.classList.toggle('hide',!CLOUD||!cloudReady||STAFF||VIEWER);['#hChk','#hChg'].forEach(q=>{const b=$(q); if(b) b.classList.toggle('hide',STAFF||VIEWER||(CLOUD&&!cloudReady))});try{hdrCounts()}catch(e){}try{msgWatch()}catch(e){}if(s!==undefined)SYNC_ST=s;const t=syncLabel();const a=$('#sync');if(a)a.textContent=t;const b=$('#sync2');if(b)b.textContent=t}
 addEventListener('online',()=>setSync());addEventListener('offline',()=>setSync());
 
 async function cloudInit(){
@@ -4792,8 +4808,9 @@ async function forgotPw(){
   const em=txt($('#flog [name=email]').value); if(!em){alert('Enter your email above first.');return}
   try{await FB.U.sendPasswordResetEmail(FB.auth,em);alert('A password reset link has been sent to '+em+' (check the Spam folder too).')}catch(er){alert(authMsg(er))}
 }
-function cloudStart(){
+async function cloudStart(){
   cloudScreen('<div class="empty">⏳ Loading data…</div>');
+  await viewCheck();
   const slow=window.__slowT=setTimeout(()=>{if(!cloudReady&&!READONLY&&!STAFF)cloudScreen('<div class="empty">⏳ Loading data… the internet seems slow.<br><br><button class="btn plain" onclick="location.reload()">Try again</button></div>')},20000);
   const {F,db}=FB, init={}, need=COLS.length+1; let started=false;
   const begin=()=>{if(started||Object.keys(init).length<need)return; started=true; clearTimeout(slow); cloudFirst(init)};
@@ -4803,7 +4820,7 @@ function cloudStart(){
   },cloudErr)));
   UNSUB.push(F.onSnapshot(F.collection(db,'shops',SHOP,'finentries'),snap=>{
     FINQ=snap.docs.map(d=>({id:d.id,...d.data()}));
-    if(cloudReady){ if(finApply()) save(); if(AUTO_N){ toast(`🧾 ${AUTO_N} sale${AUTO_N>1?'s':''} from staff added to Sales`); AUTO_N=0 } if(AUTO_L.length){ toast('✓ Linked automatically: '+AUTO_L.join(', ')); AUTO_L=[] } remoteChanged() }
+    if(cloudReady){ if(!VIEWER&&finApply()) save(); if(AUTO_N){ toast(`🧾 ${AUTO_N} sale${AUTO_N>1?'s':''} from staff added to Sales`); AUTO_N=0 } if(AUTO_L.length){ toast('✓ Linked automatically: '+AUTO_L.join(', ')); AUTO_L=[] } remoteChanged() }
   },()=>{}));
   accListen();
   UNSUB.push(F.onSnapshot(F.doc(db,'shops',SHOP,'meta','settings'),{includeMetadataChanges:true},snap=>{
@@ -4823,7 +4840,7 @@ function cloudFirst(init){
     else { if(localHas()&&!wasCache){try{localStorage.setItem(PRE,JSON.stringify(DB))}catch(e){}} DB=cdb; syncedFromInit(); }
     for(const k in DEFAULTS) if(!(k in DB)) DB[k]=structuredClone(DEFAULTS[k]);
     try{localStorage.setItem(CPK,pid)}catch(e){}
-    cloudReady=true; cacheLocal(); cloudPush(); LOGON=true; logPrune(); setSync('ok'); try{fix84()}catch(e){console.error(e)} try{ if(!STAFF&&!READONLY){ const n=mmAuto(); if(n){ save(); toast(`✓ Dealer margin put on ${n} vehicles (scooter ₹2,000 · bike ₹1,500)`) } } }catch(e){console.error(e)} render();
+    cloudReady=true; cacheLocal(); cloudPush(); LOGON=true; logPrune(); setSync('ok'); try{if(!VIEWER)fix84()}catch(e){console.error(e)} try{ if(!STAFF&&!READONLY&&!VIEWER){ const n=mmAuto(); if(n){ save(); toast(`✓ Dealer margin put on ${n} vehicles (scooter ₹2,000 · bike ₹1,500)`) } } }catch(e){console.error(e)} render();
     setTimeout(()=>{try{if(!window.__NOSUM&&sessionStorage.getItem('tsum')!==today()&&!dlg.open){sessionStorage.setItem('tsum',today());todaySummary()}}catch(e){}},1500);
     if(choice==='cloud'&&localStorage.getItem(PRE)&&!wasCache&&localHas0) toast('This device’s old data has been kept aside (see Settings)');
   };
@@ -4855,18 +4872,18 @@ function remoteChanged(){
   render();
 }
 function cloudPush(){
-  if(!FB||!cloudReady) return;
+  if(!FB||!cloudReady||VIEWER) return;
   stockViewSync();
   const {F,db}=FB, ops=[], L=[];
   for(const c of COLS){ const m=SYNCED[c]||(SYNCED[c]=new Map()), seen=new Set();
     for(const r of DB[c]){ if(!r.id) r.id=uid(); seen.add(r.id); const j=JSON.stringify(r); if(m.get(r.id)!==j){const old=m.get(r.id); m.set(r.id,j);ops.push([c,r.id,j]); if(c!=='log') L.push([old?'edit':'add',c,r,old])} }
-    for(const id of [...m.keys()]) if(!seen.has(id)){const old=m.get(id); m.delete(id);ops.push([c,id,null]); if(c!=='log'){const r=jparse(old); if(r) L.push(['del',c,r])}}
+    for(const id of [...m.keys()]) if(!seen.has(id)){const old=m.get(id); m.delete(id);ops.push([c,id,null]); if(c!=='log'){const r=jparse(old); if(r) L.push(['del',c,r,old])}}
   }
   // activity log (Control Room): who added / changed / deleted what, and when
-  if(LOGON&&L.length&&!STAFF){ const now=Date.now(), mk=(a,c,w,rid)=>{const e={id:'l'+now.toString(36)+Math.random().toString(36).slice(2,6),at:now,by:cloudEmail||'',a,c,w,rid}; DB.log.push(e); const j=JSON.stringify(e); SYNCED.log.set(e.id,j); ops.push(['log',e.id,j])};
+  if(LOGON&&L.length&&!STAFF){ const now=Date.now(), mk=(a,c,w,rid,o,ob)=>{const e={id:'l'+now.toString(36)+Math.random().toString(36).slice(2,6),at:now,by:cloudEmail||'',a,c,w,rid}; if(o) e.o=o; if(ob) e.ob=ob; DB.log.push(e); const j=JSON.stringify(e); SYNCED.log.set(e.id,j); ops.push(['log',e.id,j])};
     const G={}; L.forEach(x=>(G[x[1]]=G[x[1]]||[]).push(x));
-    for(const [c,X] of Object.entries(G)){ if(X.length>25){ mk('bulk',c,`${X.length} ${LOGN[c]||c} records added / changed`,'') ; continue }
-      X.forEach(([a,c,r,old])=>{ if(a==='edit'&&old){const o=jparse(old); if(o&&logWhat(c,o)===logWhat(c,r)&&!logDiff(c,o,r)) return} mk(a,c,logWhat(c,r)+(a==='edit'&&old?logDiff(c,jparse(old)||{},r):''),r.id) }) } }
+    for(const [c,X] of Object.entries(G)){ if(X.length>25){ mk('bulk',c,`${X.length} ${LOGN[c]||c} records added / changed`,'',null,(j=>j.length<400000?j:null)(JSON.stringify(X.map(([a,,r,old])=>[a,r.id,a==='add'?null:(old||null)])))) ; continue }
+      X.forEach(([a,c,r,old])=>{ if(a==='edit'&&old){const o=jparse(old); if(o&&logWhat(c,o)===logWhat(c,r)&&!logDiff(c,o,r)) return} mk(a,c,logWhat(c,r)+(a==='edit'&&old?logDiff(c,jparse(old)||{},r):''),r.id,a==='add'?null:old) }) } }
   const sj=JSON.stringify(DB.settings); if(SYNCED._s!==sj){SYNCED._s=sj;ops.push(['meta','settings',sj])}
   if(!ops.length) return;
   const ps=[];
@@ -4877,7 +4894,7 @@ function cloudPush(){
   Promise.all(ps).then(()=>{pendingN--;setSync('ok')},e=>{pendingN--;setSync('err');cloudErr(e)});
 }
 let LOGON=false;
-function logPrune(){ const lim=Date.now()-150*864e5, n=DB.log.length; DB.log=DB.log.filter(e=>e.at>=lim); if(DB.log.length!==n) cloudPush() }
+function logPrune(){ const lim=Date.now()-150*864e5, n=DB.log.length, c45=Date.now()-45*864e5; DB.log=DB.log.filter(e=>e.at>=lim); let st=0; DB.log.forEach(e=>{ if(e.at<c45&&(e.o||e.ob)){delete e.o; delete e.ob; st++} }); if(DB.log.length!==n||st) cloudPush() }
 const LOGN={sales:'Sale',daybook:'Day Book',stock:'Stock',enquiries:'Enquiry',oldveh:'Old vehicle',attendance:'Attendance',partners:'Partner',capital:'Capital',dealerPay:'Dealer',expPay:'Rent/Salary',expenses:'Expense'};
 function logWhat(c,r){ try{
   if(c==='sales') return `Sale #${r.inv||''} ${r.name||''} · ${r.model||''} · ${rs(r.total)}${r.schallan?' · challan '+r.schallan:''}`;
@@ -4897,7 +4914,7 @@ function logDiff(c,o,r){ const K={sales:[['total','total',1],['finance','finance
 function cloudErr(e){
   if(STAFF) return;
   const c=(e&&e.code)||'';
-  if(/permission-denied/.test(c)&&!cloudReady&&!STAFF){ STAFF=true; UNSUB.forEach(u=>{try{u()}catch(x){}}); UNSUB=[]; staffStart(); return }
+  if(/permission-denied/.test(c)&&!cloudReady&&!STAFF){ STAFF=true; VIEWER=false; document.body.classList.remove('viewer'); UNSUB.forEach(u=>{try{u()}catch(x){}}); UNSUB=[]; staffStart(); return }
   if(/permission-denied/.test(c)){ cloudReady=false; UNSUB.forEach(u=>{try{u()}catch(x){}}); UNSUB=[];
     cloudScreen(`<h2>Access denied</h2><p style="margin-top:0"><b>${esc(cloudEmail)}</b> does not have access to this showroom’s data. Add this email to the Firestore Rules in Firebase.</p><button class="btn" onclick="cloudLogout(true)">Logout</button>`); return }
   toast('⚠ Sync error: '+(c||(e&&e.message)||e));
@@ -4929,6 +4946,25 @@ service cloud.firestore {
     // Employees read their own powers (set in the app: Settings → Employees & access)
     match /shops/${SHOP}/meta/access {
       allow read: if request.auth != null && em() in resource.data.get('all', []);
+    }
+    // 👁 View-only logins (Settings → Employees & access → View only): read everything, write nothing
+    match /shops/${SHOP}/{document=**} {
+      allow read: if can('view');
+    }
+    // 📢 Messages from the owner – every login in the employee list can read them
+    match /shops/${SHOP}/meta/msg {
+      allow read: if request.auth != null && em() in acc().get('all', []);
+    }
+    // Each person keeps his own read / reply record of the messages
+    match /shops/${SHOP}/msgr/{e} {
+      allow read: if request.auth != null && e == em();
+      allow create, update: if request.auth != null && e == em()
+        && request.resource.data.keys().hasOnly(['inc','by','name','at'])
+        && request.resource.data.inc.size() < 30000;
+    }
+    // 📶 Each login writes its own app version / last seen (Data check → Phones & logins)
+    match /shops/${SHOP}/hb/{e} {
+      allow write: if request.auth != null && e == em() && request.resource.data.size() < 12;
     }
     match /shops/${SHOP}/stockview/{id} {
       allow read: if staffSale();
@@ -4963,7 +4999,7 @@ function rulesBox(v){const a=DB.settings.ruleAdmins||v;
   <textarea id="rulesOut" readonly style="min-height:260px;font-family:ui-monospace,Menlo,monospace;font-size:12px;margin-top:6px">${esc(rulesText(a))}</textarea>
   <button class="btn plain sm" style="margin-top:6px" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#rulesOut').value).then(()=>toast('Rules copied'))">Copy rules</button></details>`}
 // ===== Employees & access (managed inside the app) =====
-const PERMS=[['fin','Finance','Enter finance amount / received'],['sale','New Sale','Enter new sales'],['enq','Enquiries','Add enquiries, record calls'],['full','Full access','Everything – like an owner']];
+const PERMS=[['fin','Finance','Enter finance amount / received'],['sale','New Sale','Enter new sales'],['enq','Enquiries','Add enquiries, record calls'],['full','Full access','Everything – like an owner'],['view','View only','Sees everything (all pages except Control Room and Settings) – cannot add, change or delete anything']];
 let ACC=null, ACC_ERR='';
 const accUsers=()=>{try{return ACC&&ACC.j?JSON.parse(ACC.j)||[]:[]}catch(e){return []}};
 function accWrite(U,msg){
@@ -4990,6 +5026,7 @@ function accListen(){
   const {F,db}=FB; let first=true;
   UNSUB.push(F.onSnapshot(F.doc(db,'shops',SHOP,'meta','access'),snap=>{
     ACC=snap.exists()?snap.data():null; ACC_ERR='';
+    if(VIEWER&&!((ACC&&ACC.view)||[]).includes(String(cloudEmail).toLowerCase())){ location.reload(); return }
     if(first&&!snap.exists()&&!snap.metadata.fromCache) accWrite(accSeed());
     first=false; if($('#accBox')) $('#accBox').innerHTML=accTable();
   },e=>{ACC_ERR=(e&&e.code)||'error'}));
@@ -5007,6 +5044,7 @@ function accTable(){
 function accSet(i,k,v){
   const U=accUsers(), u=U[i]; if(!u) return;
   if(k==='full'&&v&&!confirm(`Give FULL ACCESS to ${u.name}?\n\nHe will see and change EVERYTHING – sales, purchase prices, day book, accounts, settings – like an owner.`)){$('#accBox').innerHTML=accTable();return}
+  if(k==='view'&&v&&!confirm(`Give a VIEW-ONLY login to ${u.name}?\n\nHe will SEE everything – sales, purchase rates, money, accounts – but cannot add, change or delete anything.\nWhile View only is ticked, his other ticks (Finance / New Sale / Enquiries) do not work.\n\n(Publish the new Firebase Rules once – Settings → Firebase Rules.)`)){$('#accBox').innerHTML=accTable();return}
   u[k]=v; if(!PERMS.some(([p])=>u[p])&&!confirm(`${u.name} will have no power at all (cannot open anything). OK?`)){$('#accBox').innerHTML=accTable();return}
   accWrite(U,`✓ ${u.name}: ${(PERMS.find(p=>p[0]===k)||[,k==='money'?'Money holder':k])[1]} ${v?'ON':'OFF'}`);
 }
@@ -5027,7 +5065,7 @@ async function accAdd(){
   const U=accUsers(); if(U.some(u=>u.email===email)){alert('This email is already in the list – change the ticks in the table.');return}
   if(emList(DB.settings.ruleAdmins||'').includes(email)){alert('This is an owner email – it already has full access.');return}
   const u={email,name:txt(d.name),money:!!f.money.checked}; PERMS.forEach(([k])=>u[k]=!!f[k].checked);
-  if(!PERMS.some(([k])=>u[k])){alert('Tick at least one power (Finance / New Sale / Enquiries / Full access).');return}
+  if(!PERMS.some(([k])=>u[k])){alert('Tick at least one power (Finance / New Sale / Enquiries / Full access / View only).');return}
   if(u.full&&!confirm(`Give FULL ACCESS to ${u.name}? He will see and change everything, like an owner.`)) return;
   let note='';
   if(d.pw){
@@ -5050,7 +5088,7 @@ function accCard(){
   if(!CLOUD||!cloudReady) return '';
   return `<div class="card"><h2>👥 Employees &amp; access</h2>
   <p class="note" style="margin-top:0">Tick what each person may do. Changes work at once on his phone – no Firebase change needed.<br>
-  <b>Finance</b> – finance amount / received · <b>New Sale</b> – enter sales · <b>Enquiries</b> – add enquiries, record calls · <b>Full access</b> – everything, like an owner · <b>Money holder</b> – shows in Day Book “received / paid by”.</p>
+  <b>Finance</b> – finance amount / received · <b>New Sale</b> – enter sales · <b>Enquiries</b> – add enquiries, record calls · <b>Full access</b> – everything, like an owner · <b>View only</b> – sees everything, changes nothing · <b>Money holder</b> – shows in Day Book “received / paid by”.</p>
   <div id="accBox">${accTable()}</div>
   <h3 style="margin:16px 0 6px">+ Add employee</h3>
   <form id="faccN" class="grid" onsubmit="event.preventDefault();accAdd()">
@@ -5288,7 +5326,7 @@ function staffStart(){ document.querySelectorAll('.hb.own').forEach(b=>b.classLi
   UNSUB.push(F.onSnapshot(F.doc(db,'shops',SHOP,'meta','access'),snap=>{
     const d=snap.exists()?snap.data():null, me=String(cloudEmail).toLowerCase();
     try{MYNAME=((d&&d.j?JSON.parse(d.j):[]).find(u=>u.email===me)||{}).name||''}catch(x){MYNAME=''}
-    MYOFF=!!(d&&(d.off||[]).includes(me)); MYP=d?{fin:(d.fin||[]).includes(me),sale:(d.sale||[]).includes(me),enq:(d.enq||[]).includes(me),full:(d.full||[]).includes(me)}:null;
+    MYOFF=!!(d&&(d.off||[]).includes(me)); MYP=d?{fin:(d.fin||[]).includes(me),sale:(d.sale||[]).includes(me),enq:(d.enq||[]).includes(me),full:(d.full||[]).includes(me),view:(d.view||[]).includes(me)}:null;
     if(MYP&&MYP.full){ let n=0; try{n=+sessionStorage.getItem('fullR')||0; sessionStorage.setItem('fullR',n+1)}catch(e){} if(n<2){ location.reload(); return } }
     if(!first) staffView();
   },()=>{MYP=null}));
@@ -5312,7 +5350,7 @@ function staffView(){
   const tabs=[['fin','Finance'],['sale','New Sale'],['enq','Enquiries']].filter(([k])=>MYP?MYP[k]:(k==='enq'?ENQOK!==false:!FINERR));
   if(!MYP&&FINERR&&ENQOK===false){ staffDenied(); return }
   if(MYOFF){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto;text-align:center"><div style="font-size:44px">🔒</div><h2 style="margin-top:4px">Please logout and then login</h2><p class="muted">${esc(cloudEmail)}</p><button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
-  if(!tabs.length){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto"><h2 style="margin-top:0">No access</h2><p><b>${esc(cloudEmail)}</b> has no work given in this app right now. Ask the owner.</p><button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
+  if(!tabs.length){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto"><h2 style="margin-top:0">No access</h2><p><b>${esc(cloudEmail)}</b> has no work given in this app right now. Ask the owner.</p>${MYP&&MYP.view?'<p class="warn">👁 A View-only login is given, but the owner has to publish the new Firebase Rules once (Settings → Firebase Rules → Copy → Firebase → Rules → Publish).</p>':''}<button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
   if(!tabs.some(([k])=>k===staffTab)) staffTab=tabs[0][0];
   $('#nav').innerHTML=tabs.map(([k,v])=>`<button class="${k===staffTab?'on':''}" onclick="staffGo('${k}')">${v}</button>`).join('');
   const foot=`<p class="note" style="text-align:center">${esc(cloudEmail)} · <a href="#" onclick="cloudLogout();return false">Logout</a></p>`;
@@ -5529,6 +5567,259 @@ $('#app').addEventListener('input',()=>{appDirty=true});
 dlg.addEventListener('close',()=>{if(cloudReady&&!$('#syncbar').classList.contains('hide')&&!appDirty)render()});
 
 if(CLOUD) cloudInit(); else render();
+
+
+/* ===== No. 120: 📢 Message to staff (from the Hero app) =====
+   Owner writes shops/SHOP/meta/msg {j:[{id,to:[emails],txt,at,from,by}]}.
+   Every login that is in the list gets a popup once (at once if the app is open), with a reply box.
+   Read / reply record of each person: shops/SHOP/msgr/<email> {inc:'[{mid,ok,txt,at}]',by,name,at}. */
+var MSG_CUT=Date.parse('2026-12-23T00:00:00+05:30');
+var _msgW=0, MSGR={}, _msgRW=0;
+var msgMe=()=>String(cloudEmail||'').toLowerCase();
+var MSG_SEEN=()=>KEY+'_msgseen_'+msgMe();
+var msgJ=v=>{try{return JSON.parse(v||'[]')||[]}catch(e){return []}};
+function msgSeen(){try{return JSON.parse(localStorage.getItem(MSG_SEEN())||'[]')}catch(e){return []}}
+var msgDoc=(...p)=>FB.F.doc(FB.db,'shops',SHOP,...p);
+var msgCan=()=>CLOUD&&cloudReady&&!STAFF&&!VIEWER;
+function msgWatch(){
+  if(_msgW||!FB||!FB.F||!cloudEmail) return;
+  if(!STAFF&&!VIEWER&&!cloudReady) return;
+  _msgW=1; const me=msgMe();
+  try{ FB.F.onSnapshot(msgDoc('meta','msg'),async q=>{ try{
+    const L=q.exists()?msgJ(q.data().j):[];
+    const mine=L.filter(m=>num(m.at)>=MSG_CUT&&Date.now()-num(m.at)<24*36e5&&(m.to||[]).map(x=>String(x).toLowerCase()).includes(me)&&!msgSeen().includes(m.id)&&!(window._msgDone||new Set()).has(m.id));
+    if(!mine.length) return;
+    const done=new Set(); try{const r=await FB.F.getDoc(msgDoc('msgr',me)); if(r.exists()) msgJ(r.data().inc).forEach(x=>{if(x&&x.mid)done.add(x.mid)})}catch(e){}
+    if(done.size){try{localStorage.setItem(MSG_SEEN(),JSON.stringify([...new Set(msgSeen().concat([...done]))].slice(-300)))}catch(e){}}
+    const N0=mine.filter(m=>!done.has(m.id)); if(N0.length&&!document.getElementById('msg_pop')) msgPop(N0);
+  }catch(e){} },()=>{_msgW=0}) }catch(e){_msgW=0}
+  // owner side: listen to everybody's read / reply records
+  if(msgCan()&&!_msgRW){ _msgRW=1; let first=true;
+    try{ FB.F.onSnapshot(FB.F.collection(FB.db,'shops',SHOP,'msgr'),q=>{ MSGR={}; q.docs.forEach(d=>MSGR[d.id]=d.data()); msgReplyNote(first); first=false; if(document.getElementById('msg_t')&&dlg.open) msgList() },()=>{_msgRW=0}) }catch(e){_msgRW=0} }
+}
+setInterval(()=>{try{msgWatch()}catch(e){}},8000);
+function msgPop(L){
+  const o=document.getElementById('msg_pop'); if(o) o.remove();
+  const d=document.createElement('div'); d.id='msg_pop';
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:18px';
+  const q=['👍 OK','✔ Will do','✔ Done','📞 Will call you'];
+  const by=m=>m.from?` · from ${esc(m.from)}`:'';
+  d.innerHTML=`<div style="background:#fff;max-width:440px;width:100%;max-height:88vh;overflow:auto;border-radius:16px;padding:18px;border:4px solid #7c3aed">
+   <div style="font-size:15px;font-weight:800;color:#5b21b6;margin-bottom:8px">📢 Important message</div>
+   ${L.map(m=>`<div style="font-size:19px;font-weight:700;line-height:1.4;color:#111;white-space:pre-wrap;margin:8px 0;padding:10px 12px;background:#f5f3ff;border-radius:12px">${esc(m.txt)}<div style="font-size:12px;font-weight:400;color:#666;margin-top:6px">${msgTime(m.at)}${by(m)}</div></div>`).join('')}
+   <label style="font-size:13px;color:#444;display:block">Your reply (optional)</label>
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px">${q.map(t=>`<button type="button" class="btn plain sm" onclick="document.getElementById('msg_rp').value='${t}'">${t}</button>`).join('')}</div>
+   <textarea id="msg_rp" rows="2" style="width:100%;font-size:16px" placeholder="Type here…"></textarea>
+   <button class="btn" style="font-size:18px;background:#7c3aed;border-color:#7c3aed;width:100%;margin-top:8px;justify-content:center" id="msg_ok">✔ Read – Send</button></div>`;
+  document.body.appendChild(d);
+  document.getElementById('msg_ok').onclick=async()=>{
+    window._msgDone=window._msgDone||new Set(); L.forEach(m=>window._msgDone.add(m.id));
+    const t=(document.getElementById('msg_rp').value||'').trim().slice(0,500);
+    try{localStorage.setItem(MSG_SEEN(),JSON.stringify([...new Set(msgSeen().concat(L.map(m=>m.id)))].slice(-300)))}catch(e){}
+    d.remove(); try{await msgReply(L.map(m=>m.id),t)}catch(e){} };
+}
+function msgTime(at){const d=new Date(num(at)); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return fd(d.toISOString().slice(0,10))+' '+new Date(num(at)).toTimeString().slice(0,5)}
+function msgMyName(){const me=msgMe(); return (STAFF&&MYNAME)||((accUsers().find(u=>u.email===me)||{}).name)||(emList(DB.settings.ruleAdmins||'').includes(me)?'Owner – '+me.split('@')[0]:me.split('@')[0])}
+async function msgReply(ids,t){
+  const me=msgMe(), ref=msgDoc('msgr',me); let L=[];
+  try{const q=await FB.F.getDoc(ref); if(q.exists()) L=msgJ(q.data().inc)}catch(e){}
+  const at=Date.now(); ids.forEach(mid=>{L=L.filter(x=>!(x.mid===mid&&!x.txt&&!t)); L.push({mid,ok:1,...(t?{txt:t}:{}),at})});
+  try{ await FB.F.setDoc(ref,{inc:JSON.stringify(L.slice(-150)),by:me,name:msgMyName(),at}); if(t) toast('✔ Reply sent') }
+  catch(e){ if(t) alert('Reply not sent – check internet') }
+}
+function msgReps(){const R={}; Object.values(MSGR).forEach(r=>msgJ(r.inc).forEach(x=>{(R[x.mid]=R[x.mid]||[]).push({...x,by:String(r.by||'').toLowerCase(),name:r.name})})); return R}
+var MSG_RSEEN=()=>KEY+'_msgrseen';
+function msgNewReps(){let t=0; try{t=num(localStorage.getItem(MSG_RSEEN()))}catch(e){} return [].concat(...Object.values(msgReps())).filter(x=>x.txt&&num(x.at)>t)}
+function msgReplyNote(first){
+  if(!msgCan()) return; const n=msgNewReps(), b=document.getElementById('hMsg');
+  if(b) b.innerHTML='📢 Message'+(n.length?` <b style="background:#fde047;color:#111;border-radius:9px;padding:0 6px;margin-left:2px">${n.length} new reply</b>`:'');
+  if(!first&&n.length){ const x=n.sort((a,b)=>num(b.at)-num(a.at))[0]; if(x.at!==window._msgLastT){ window._msgLastT=x.at; toast(`💬 ${x.name}: ${x.txt}`) } }
+}
+// who can get a message: employees in Employees & access (not stopped) + the other owners / partners
+function msgWho(){
+  const me=msgMe(), L=[];
+  emList(DB.settings.ruleAdmins||'').forEach(e=>{ if(e!==me) L.push([e,'🤝 '+(/deepanshu/i.test(e)?'Deepanshu':e.split('@')[0])+' (owner)']) });
+  accUsers().filter(u=>!u.off).forEach(u=>{ if(u.email!==me) L.push([u.email,(u.view&&!u.fin&&!u.sale&&!u.enq&&!u.full?'👁 ':'👤 ')+(u.name||u.email.split('@')[0])]) });
+  return L.filter((x,k)=>L.findIndex(y=>y[0]===x[0])===k);
+}
+async function msgLoad(){try{const q=await FB.F.getDoc(msgDoc('meta','msg')); return q.exists()?msgJ(q.data().j):[]}catch(e){return []}}
+async function msgForm(){
+  if(!msgCan()){ alert('📢 Messages work only on the owner’s login, with internet.'); return }
+  const W=msgWho();
+  openDlg('📢 Message to staff',`<div><label>Send to</label>
+     <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 6px">${W.length?W.map(([e,l])=>`<label style="display:inline-flex;gap:6px;align-items:center;font-size:15px;cursor:pointer;font-weight:500"><input type="checkbox" class="msg_to" value="${esc(e)}" style="width:auto">${esc(l)}</label>`).join(''):'<span class="muted">No employees yet – add them in Settings → Employees &amp; access.</span>'}</div>
+     ${W.length>1?`<a href="#" onclick="document.querySelectorAll('.msg_to').forEach(x=>x.checked=true);return false">☑ Everyone</a>`:''}</div>
+   <div style="margin-top:10px"><label>Message (Hindi or English)<textarea id="msg_t" rows="4" style="width:100%;font-size:17px" placeholder="जैसे: आज शाम 6 बजे सब शोरूम पर मिलें"></textarea></label></div>
+   <div class="row" style="margin-top:10px;align-items:center"><button class="btn" style="font-size:17px;background:#7c3aed;border-color:#7c3aed" onclick="msgSend()">📢 Send</button><span class="muted" style="font-size:12px">It pops up once on their phone when they open the app (or at once if it is open). Shown for 24 hours.</span></div>
+   <div id="msgList"><p class="muted">⏳ Loading sent messages…</p></div>`,`<button class="btn plain" onclick="dlg.close()">Close</button>`);
+  try{localStorage.setItem(MSG_RSEEN(),String(Date.now()))}catch(e){} msgReplyNote(1); msgList();
+}
+async function msgList(){
+  const el=document.getElementById('msgList'); if(!el) return;
+  const W=msgWho(), L=await msgLoad(), RP=msgReps(), nm=e=>{const w=W.find(x=>x[0]===e); return w?w[1]:((accUsers().find(u=>u.email===e)||{}).name||e.split('@')[0])};
+  const box=document.getElementById('msgList'); if(!box) return;
+  box.innerHTML=L.length?`<h4 style="margin:16px 0 6px">Sent messages</h4>${L.slice().reverse().map(m=>`<div style="border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 10px;margin-bottom:6px">
+     <div style="white-space:pre-wrap">${esc(m.txt)}</div>
+     <div class="muted" style="font-size:12px;margin-top:4px">${msgTime(m.at)} → ${(m.to||[]).length} ${(m.to||[]).length===1?'person':'people'}${m.from?` · by ${esc(m.from)}`:''}${Date.now()-num(m.at)>24*36e5?' · <i>over 24 h – no longer shown</i>':''} <a href="#" style="margin-left:8px;color:var(--red)" onclick="msgDel('${esc(m.id)}');return false">🗑 Remove</a></div>
+     <div style="margin-top:6px;font-size:13.5px">${(m.to||[]).map(e=>{const r=(RP[m.id]||[]).filter(x=>x.by===String(e).toLowerCase()).sort((a,b)=>num(a.at)-num(b.at)), last=r[r.length-1], tx=r.filter(x=>x.txt);
+        return `<div style="margin-top:3px">${last?'✅':'⏳'} <b>${esc(nm(e))}</b> – ${last?`read ${new Date(num(last.at)).toTimeString().slice(0,5)}${tx.length?` · 💬 <b style="color:#5b21b6">${tx.map(x=>esc(x.txt)).join(' · ')}</b>`:''}`:'<span class="muted">not opened yet</span>'}</div>`}).join('')}</div></div>`).join('')}`:'<p class="muted" style="margin-top:14px">No messages sent yet.</p>';
+}
+async function msgSend(){
+  const to=[...document.querySelectorAll('.msg_to:checked')].map(x=>x.value), t=(document.getElementById('msg_t').value||'').trim();
+  if(!to.length) return alert('Tick who gets the message');
+  if(!t) return alert('Type the message');
+  const me=msgMe(), L=(await msgLoad()).filter(m=>Date.now()-num(m.at)<60*864e5);
+  L.push({id:'m'+uid(),to,txt:t.slice(0,1500),at:Date.now(),from:msgMyName(),by:me});
+  try{ await FB.F.setDoc(msgDoc('meta','msg'),{j:JSON.stringify(L.slice(-60)),at:Date.now()}) }
+  catch(e){ return alert(/permission/i.test((e&&e.code)||String(e))?'Not allowed – publish the new Firebase Rules once (Settings → Firebase Rules → Copy → Firebase → Rules → Publish).':'Not sent – check internet and try again.') }
+  // read it back from the server to be sure it is there
+  const chk=await msgLoad(); if(!chk.some(m=>m.txt===t.slice(0,1500)&&m.by===me)) return alert('⚠ Could not confirm the message on the server – please try again.');
+  toast(`📢 Sent to ${to.length}`); document.getElementById('msg_t').value=''; document.querySelectorAll('.msg_to').forEach(x=>x.checked=false); msgList();
+}
+async function msgDel(id){
+  if(!msgCan()||!confirm('Remove this message? Anyone who has not opened it yet will not see it.')) return;
+  const L=(await msgLoad()).filter(m=>m.id!==id);
+  try{ await FB.F.setDoc(msgDoc('meta','msg'),{j:JSON.stringify(L),at:Date.now()}) }catch(e){ return alert('Not removed – '+((e&&e.code)||e)) }
+  toast('✔ Removed'); msgList();
+}
+
+/* ===== No. 120: 👁 View-only login – sees everything, changes nothing ===== */
+var _vT=0;
+function viewToast(){ if(Date.now()-_vT<4000) return; _vT=Date.now(); toast('👁 View-only login – nothing can be changed') }
+async function viewCheck(){
+  try{ const me=String(cloudEmail).toLowerCase();
+    const a=await Promise.race([FB.F.getDoc(FB.F.doc(FB.db,'shops',SHOP,'meta','access')),new Promise(r=>setTimeout(()=>r(null),8000))]);
+    const d=a&&a.exists()?a.data():null;
+    VIEWER=!!(d&&(d.view||[]).includes(me)&&!(d.full||[]).includes(me)&&!emList(DB.settings.ruleAdmins||'').includes(me));
+  }catch(e){}
+  if(VIEWER) document.body.classList.add('viewer');
+}
+function viewBar(){
+  let b=document.getElementById('vBar');
+  if(!VIEWER){ if(b) b.remove(); return }
+  if(!b){ b=document.createElement('div'); b.id='vBar'; const n=document.getElementById('nav'); n.parentNode.insertBefore(b,n) }
+  b.innerHTML='👁 <b>View only</b> – you can see everything, but nothing can be added, changed or deleted.';
+}
+
+/* ===== No. 120: staff / view phones take a new app version by themselves (no message); the owner still sees the green button ===== */
+var _lastTouch=Date.now();
+['pointerdown','keydown','input'].forEach(ev=>addEventListener(ev,()=>{_lastTouch=Date.now()},true));
+function autoUpdate(){
+  if(!NEWVER||!(STAFF||VIEWER)) return;
+  const ae=document.activeElement, typing=ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName);
+  if(typing||dlg.open||document.getElementById('msg_pop')||pendingN>0||Date.now()-_lastTouch<20000) return;
+  try{ sessionStorage.setItem('autoUpd',APP_BUILD) }catch(e){}
+  appRefresh();
+}
+setInterval(()=>{try{autoUpdate()}catch(e){}},30000);
+setInterval(()=>{ if(STAFF||VIEWER) verCheck() },5*60*1000);
+
+
+
+/* ===== No. 121: 🕘 Changes – every add / change / delete with the old copy, and ↶ Undo ===== */
+var chgDays=1, chgDel=false, chgQ='';
+var chgDay=t=>new Date(t+19800000).toISOString().slice(0,10);
+var chgTime=t=>new Date(t+19800000).toISOString().slice(11,16);
+function chgRecs(e){ // what one log line can put back
+  if(!e||e.undone||!COLS.includes(e.c)||e.c==='log') return [];
+  if(e.a==='bulk'){ const L=jparse(e.ob)||[]; return L.map(([a,id,old])=>({a,c:e.c,id,old})).filter(x=>x.a==='add'||x.old) }
+  if(e.a==='add'&&e.rid) return [{a:'add',c:e.c,id:e.rid}];
+  if((e.a==='edit'||e.a==='del')&&e.o) return [{a:e.a,c:e.c,id:e.rid,old:e.o}];
+  return [] }
+function chgGroups(){
+  const lim=Date.now()-chgDays*864e5, q=chgQ.toLowerCase();
+  let L=DB.log.filter(e=>e.at>=lim&&e.c!=='log');
+  if(chgDel) L=L.filter(e=>e.a==='del');
+  if(q) L=L.filter(e=>(String(e.w||'')+' '+whoName(e.by)+' '+(LOGN[e.c]||e.c)).toLowerCase().includes(q));
+  const G={}; L.forEach(e=>{const k=e.at+'|'+(e.by||''); (G[k]=G[k]||[]).push(e)});
+  return Object.values(G).sort((a,b)=>b[0].at-a[0].at) }
+function chgShow(e){ // old copy against what is there now
+  const now=(DB[e.c]||[]).find(r=>r.id===e.rid), old=jparse(e.o);
+  if(e.a==='add') return now?`<div class="sub2">Added. It is still there now.</div>`:`<div class="sub2">Added – it is not there any more.</div>`;
+  if(!old) return '<div class="sub2">No old copy kept for this line (made before Update 121 or more than 45 days ago).</div>';
+  const sh=v=>{const t=typeof v==='object'?JSON.stringify(v):String(v??''); return esc(t.length>80?t.slice(0,80)+'…':t)||'<span class="muted">—</span>'};
+  if(e.a==='del') return `<div class="sub2">${now?'Put back already – it is there now.':'Deleted – this is the copy that was deleted:'}</div><div style="font-size:12.5px;margin-top:4px">${Object.entries(old).filter(([k,v])=>k!=='id'&&v!==''&&v!=null).slice(0,30).map(([k,v])=>`<div><b>${esc(k)}</b>: ${sh(v)}</div>`).join('')}</div>`;
+  const K=[...new Set([...Object.keys(old),...Object.keys(now||{})])].filter(k=>k!=='id'&&JSON.stringify(old[k]??'')!==JSON.stringify((now||{})[k]??''));
+  if(!now) return '<div class="sub2">This record has been deleted since.</div>';
+  return K.length?`<table class="nice" style="font-size:12.5px;margin-top:4px"><thead><tr><th>Field</th><th>Before</th><th>Now</th></tr></thead><tbody>${K.slice(0,30).map(k=>`<tr><td><b>${esc(k)}</b></td><td style="color:#b42318">${sh(old[k])}</td><td style="color:#127a2e">${sh(now[k])}</td></tr>`).join('')}</tbody></table>`:'<div class="sub2">Now it is the same as before this change.</div>';
+}
+function chgDlg(){
+  const G=chgGroups(), IC={add:'➕',edit:'✏️',del:'🗑',bulk:'📥'}, can=!VIEWER&&!STAFF;
+  const day=(d,l)=>`<button class="btn sm ${chgDays===d?'':'plain'}" onclick="chgDays=${d};chgDlg()">${l}</button>`;
+  let last='';
+  const body=`<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${day(1,'Today')}${day(3,'3 days')}${day(7,'7 days')}${day(30,'30 days')}
+     <button class="btn sm ${chgDel?'':'plain'}" style="${chgDel?'background:#b42318;border-color:#b42318':''}" onclick="chgDel=!chgDel;chgDlg()">🗑 Deleted only</button>
+     <input type="search" placeholder="Search name, challan, amount…" value="${esc(chgQ)}" style="width:auto;flex:1;min-width:160px" onchange="chgQ=this.value;chgDlg()"></div>
+   <p class="note" style="margin-top:0">Every entry added, changed or deleted on the owner / partner logins is kept here with its old copy for 45 days. <b>↶ Undo</b> puts the old copy back (the undo itself is also written here, so it can be undone again).</p>
+   ${G.length?G.map(g=>{ const e0=g[0], d=chgDay(e0.at), R=[].concat(...g.map(chgRecs)), und=g.every(e=>e.undone)||g.some(e=>e.undone)&&!R.length;
+      const hd=d!==last?(last=d,`<h4 style="margin:14px 0 6px">${fd(d)}</h4>`):'';
+      return `${hd}<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;${und?'opacity:.6;':''}">
+        <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>${chgTime(e0.at)}</b> · ${esc(whoName(e0.by))}${g.length>1?` · <span class="sub2">${g.length} records in one save</span>`:''}</span>
+        ${und?`<span class="sub2">↶ Undone${e0.ub?' by '+esc(whoName(e0.ub)):''}${e0.undone?' at '+chgTime(e0.undone):''}</span>`:(can&&R.length?`<button class="btn plain sm" style="color:#b42318;border-color:#e0b4b4" onclick="chgUndo(${e0.at},'${esc(e0.by||'')}')">↶ Undo${g.length>1?' all '+g.length:''}</button>`:'')}</div>
+        ${g.map(e=>`<details style="margin-top:4px"><summary style="cursor:pointer">${IC[e.a]||'•'} <b>${esc(LOGN[e.c]||e.c)}</b> – ${esc(e.w||'')}</summary><div style="padding:4px 0 4px 22px">${e.a==='bulk'?`<div class="sub2">${(jparse(e.ob)||[]).length?`${(jparse(e.ob)||[]).length} records – old copies kept, Undo puts all of them back.`:'Old copies were not kept for this bulk change.'}</div>`:chgShow(e)}</div></details>`).join('')}</div>` }).join(''):'<div class="empty">Nothing in this time.</div>'}`;
+  openDlg('🕘 Changes & deleted entries',body,`<button class="btn" onclick="dlg.close()">Close</button>`);
+}
+function chgUndo(at,by){
+  if(VIEWER||STAFF) return viewToast();
+  const g=DB.log.filter(e=>e.at===at&&(e.by||'')===by&&!e.undone), R=[].concat(...g.map(chgRecs));
+  if(!R.length) return alert('Nothing to undo here.');
+  const later=R.filter(x=>DB.log.some(e=>e.rid===x.id&&e.at>at&&!e.undone)).length;
+  const what=g.map(e=>'• '+(LOGN[e.c]||e.c)+' – '+String(e.w||'').slice(0,90)).slice(0,8).join('\n');
+  if(!confirm(`↶ Undo this save (${fd(chgDay(at))} ${chgTime(at)}, ${whoName(by)})?\n\n${what}${g.length>8?'\n…':''}\n\nAdded records will be removed, changed ones go back to the old copy, deleted ones come back.${later?`\n\n⚠ ${later} of these records were changed again later – those later changes will also be lost.`:''}`)) return;
+  let n=0;
+  R.forEach(x=>{ const A=DB[x.c], i=A.findIndex(r=>r.id===x.id);
+    if(x.a==='add'){ if(i>=0){A.splice(i,1);n++} return }
+    const o=jparse(x.old); if(!o) return; o.id=o.id||x.id;
+    if(i>=0) A[i]=o; else A.push(o); n++ });
+  const t=Date.now(); g.forEach(e=>{e.undone=t; e.ub=cloudEmail||''});
+  save(); toast(`↶ Undone – ${n} record${n===1?'':'s'} put back`); chgDlg();
+}
+
+/* ===== No. 121: 🩺 Data check – more checks + "It is OK" ===== */
+var chkHid=false;
+function chkIgn(){ return new Set((DB.settings&&DB.settings.chkIgn)||[]) }
+function chkMore(){ const P=[], add=(ic,t,g)=>P.push([ic,t,g]), T=today();
+  const grp=(L,f)=>{const G={}; L.forEach(x=>{const k=f(x); if(k) (G[k]=G[k]||[]).push(x)}); return Object.entries(G).filter(([,v])=>v.length>1)};
+  grp(DB.sales,s=>txt(s.schallan).toUpperCase()).forEach(([k,L])=>add('🧾',`Sale challan ${esc(k)} used on ${L.length} sales – ${L.map(s=>esc(s.name||'?')+' ('+fd(s.date)+')').join(', ')}`,`editSale('${L[1].id}')`));
+  grp(DB.sales,s=>upq(s.chassis)).forEach(([k,L])=>add('🔢',`Same chassis ${esc(k)} sold ${L.length} times – ${L.map(s=>esc(s.name||'?')+' (challan '+esc(s.schallan||'—')+')').join(', ')}`,`editSale('${L[1].id}')`));
+  grp(DB.stock.filter(v=>v.status!=='returned'),v=>upq(v.chassis)).forEach(([k,L])=>add('📦',`Same chassis ${esc(k)} on ${L.length} vehicles in stock – challan ${L.map(v=>esc(v.challan||'—')).join(', ')}`,`editStock('${L[1].id}')`));
+  DB.sales.forEach(s=>{ const nm=`${esc(s.name||'')} (sale challan ${esc(s.schallan||'—')})`;
+    if(!num(s.finance)&&txt(s.financer)&&!['?','-','—'].includes(txt(s.financer))&&!/cash/i.test(s.financer)) add('🏦',`Financer ${esc(s.financer)} written but finance amount is ₹0 – ${nm}`,`editSale('${s.id}')`);
+    if(s.date>T) add('📅',`Sale date in the future (${fd(s.date)}) – ${nm}`,`editSale('${s.id}')`);
+    if(num(s.finance)>0&&!s.financeReceived&&s.date&&(Date.now()-new Date(s.date+'T00:00:00+05:30'))/864e5>30) add('⏳',`Finance ${rs(s.finance)} not received for over 30 days (sold ${fd(s.date)}) – ${nm}`,`editSale('${s.id}')`) });
+  DB.daybook.forEach(d=>{ const nm=`${d.type==='in'?'Receipt':'Payment'} ${esc(d.particulars||headOf(d)||'')} (${fd(d.date)})`;
+    if(!num(d.amount)) add('📒',`Day Book entry with ₹0 – ${nm}`,`dayOpen('${d.id}')`);
+    if(d.date>T) add('📅',`Day Book date in the future – ${nm}`,`dayOpen('${d.id}')`) });
+  return P }
+function chkOk(i){ if(VIEWER) return viewToast(); const p=(window._chkL||[])[i]; if(!p) return; const S=chkIgn(); S.add(p[1]); DB.settings.chkIgn=[...S].slice(-500); save(); chkDlg() }
+function chkBack(i){ if(VIEWER) return viewToast(); const p=(window._chkL||[])[i]; if(!p) return; DB.settings.chkIgn=(DB.settings.chkIgn||[]).filter(t=>t!==p[1]); save(); chkDlg() }
+
+/* ===== No. 121: 📶 Phones & logins – each login reports its version and last seen ===== */
+function hbDev(){ const u=navigator.userAgent||''; const d=/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows':'Other';
+  const b=/CriOS|Chrome/.test(u)&&!/Edg/.test(u)?'Chrome':/Edg/.test(u)?'Edge':/Safari/.test(u)?'Safari':/Firefox/.test(u)?'Firefox':''; return d+(b?' · '+b:'') }
+async function hbBeat(){
+  if(!FB||!FB.F||!cloudEmail||!(cloudReady||STAFF)) return;
+  const me=String(cloudEmail).toLowerCase();
+  try{ await FB.F.setDoc(FB.F.doc(FB.db,'shops',SHOP,'hb',me),{ver:APP_NO,at:Date.now(),dev:hbDev(),net:navigator.onLine?1:0,pend:pendingN||0,who:STAFF?'staff':VIEWER?'view':'owner',name:String(STAFF?(MYNAME||''):VIEWER?((accUsers().find(u=>u.email===me)||{}).name||''):'').slice(0,60)}) }catch(e){}
+}
+setTimeout(()=>{try{hbBeat()}catch(e){}},15000); setInterval(()=>{try{hbBeat()}catch(e){}},3*60*1000);
+async function hbTable(){
+  const el=document.getElementById('hbBox'); if(!el) return;
+  let L=[]; try{ const q=await FB.F.getDocs(FB.F.collection(FB.db,'shops',SHOP,'hb')); L=q.docs.map(d=>({e:d.id,...d.data()})) }catch(e){ el.innerHTML='<p class="muted">Could not load the phones list.</p>'; return }
+  const me=String(cloudEmail).toLowerCase(), P=[...emList(DB.settings.ruleAdmins||''),...accUsers().filter(u=>!u.off).map(u=>u.email)];
+  P.forEach(e=>{ if(!L.some(x=>x.e===e)) L.push({e}) });
+  const nm=e=>{const u=accUsers().find(x=>x.email===e); return u?u.name:(emList(DB.settings.ruleAdmins||'').includes(e)?'Owner – '+e.split('@')[0]:e.split('@')[0])};
+  L.sort((a,b)=>num(b.at)-num(a.at));
+  const box=document.getElementById('hbBox'); if(!box) return;
+  box.innerHTML=`<div class="tablewrap"><table class="nice" style="font-size:13px"><thead><tr><th>Login</th><th>App version</th><th>Last seen</th><th>Phone</th><th>Internet</th><th>Unsent</th></tr></thead><tbody>
+   ${L.map(x=>`<tr><td><b>${esc(nm(x.e))}</b>${x.e===me?' <span class="sub2">(this phone)</span>':''}<div class="sub2">${esc(x.e)}</div></td>
+     <td>${x.ver?`<b style="color:${x.ver<APP_NO?'#b42318':'#127a2e'}">No. ${x.ver}</b>${x.ver<APP_NO?' <span class="sub2">old</span>':''}`:'<span class="muted">never (not on 121 yet)</span>'}</td>
+     <td>${x.at?tAgo(num(x.at)):'—'}</td><td>${esc(x.dev||'—')}</td><td>${x.at?(x.net?'✔':'<b style="color:#b42318">No internet</b>'):'—'}</td><td>${num(x.pend)?`<b style="color:#b42318">${num(x.pend)}</b>`:x.at?'0':'—'}</td></tr>`).join('')}</tbody></table></div>
+   <p class="note">Each phone tells its version every 3 minutes while the app is open. Staff phones need the new Firebase Rules (Settings → Firebase Rules → Publish).</p>`;
+}
+function hdrCounts(){ const k=$('#hChk'); if(!k||k.classList.contains('hide')) return; let n=0; try{n=chkList().length}catch(e){}
+  k.innerHTML='🩺 Check'+(n?` <b style="background:#b42318;color:#fff;border-radius:9px;padding:0 6px;margin-left:2px">${n}</b>`:'') }
+
 </script>
 </body>
 </html>
