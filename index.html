@@ -305,6 +305,7 @@ dialog .df{background:#fafafb;border-bottom-left-radius:16px;border-bottom-right
 .qpbar button:hover{border-color:#e0b4b4;color:var(--red)}.qpbar button.on{background:var(--red);border-color:var(--red);color:#fff}
 #vBar{background:#1d4ed8;color:#fff;text-align:center;font-size:13.5px;padding:6px 10px}
 body.viewer .hbx,body.viewer #hPur,body.viewer .hbk,body.viewer #hMsg{display:none!important}
+body.nobk [onclick^="backupJSON"],body.nobk .bkcard,body.nobk [onclick*="old-device-data"],body.nobk .warn:has([onclick^="backupJSON"]){display:none!important}
 </style>
 </head>
 <body>
@@ -2148,14 +2149,14 @@ function printSale(id){
 
 /* ---------- day book (the only place where money entries are made) ---------- */
 let dayFrom=today().slice(0,8)+'01', dayTo=today(), dayH='', dayPreset=null;
-const H={dealer:'Payment to Dealer',spareSup:'Payment to Spare Parts Supplier',rent:'Rent',sal:'Salary & Wages',spare:'Spare Parts Expenses',work:'Workshop Expenses',misc:'Miscellaneous Expenses',show:'Showroom Expenses',capOut:'Partner withdrawal',mrec:'Miscellaneous Receipts',capIn:'Partner capital (money in)',hand:'Partner handed over money'};
-const HEADS_OUT=[H.dealer,H.spareSup,H.rent,H.sal,H.spare,H.work,H.misc,H.show,H.capOut];
+const H={dealer:'Payment to Dealer',spareSup:'Payment to Spare Parts Supplier',rent:'Rent',sal:'Salary & Wages',spare:'Spare Parts Expenses',work:'Workshop Expenses',misc:'Miscellaneous Expenses',show:'Showroom Expenses',plate:'Number Plate Labour',capOut:'Partner withdrawal',mrec:'Miscellaneous Receipts',capIn:'Partner capital (money in)',hand:'Partner handed over money'};
+const HEADS_OUT=[H.dealer,H.spareSup,H.rent,H.sal,H.spare,H.work,H.misc,H.show,H.plate,H.capOut];
 const HEADS_IN=[H.mrec,'Service / workshop income','Other income',H.hand,H.capIn];
-const EXP_HEADS=[H.spare,H.work,H.misc,H.show], EXP_B=[...EXP_HEADS];
+const EXP_HEADS=[H.spare,H.work,H.misc,H.show,H.plate], EXP_B=[...EXP_HEADS];
 const isCapH=h=>h===H.capIn||h===H.capOut||h===H.hand;
 const HB_OUT=[...HEADS_OUT], HB_IN=[...HEADS_IN];
 // heads made by the user (Day Book → Head → "➕ New head…")
-function syncHeads(){ const C=DB.settings.customHeads||{};
+function syncHeads(){ const C0=DB.settings.customHeads||{}, C={in:C0.in,out:(C0.out||[]).filter(h=>h!==H.plate)};
   HEADS_OUT.length=0; HEADS_OUT.push(...HB_OUT.slice(0,-1),...(C.out||[]),HB_OUT[HB_OUT.length-1]);
   HEADS_IN.length=0; HEADS_IN.push(...HB_IN.slice(0,-2),...(C.in||[]),...HB_IN.slice(-2));
   EXP_HEADS.length=0; EXP_HEADS.push(...EXP_B,...(C.out||[])); }   // a new payment head counts as an expense
@@ -3283,7 +3284,7 @@ function vSet(){
     <label class="span2">Models (one per line)<textarea name="models">${esc(S.models.join('\n'))}</textarea></label>
     <label class="span2">Colours (one per line)<textarea name="colours">${esc(S.colours.join('\n'))}</textarea></label>
   </form><div style="margin-top:10px"><button class="btn" onclick="saveSet()">Save settings</button></div></div>
-  <div class="card"><h2>Backup & restore</h2>
+  <div class="card bkcard"><h2>Backup & restore</h2>
   ${CLOUD?'<p style="margin-top:0">Data is stored in the <b>cloud (Firebase)</b> and syncs across all devices. Still, take a backup once a month.</p>':''}<p style="margin-top:0" class="${CLOUD?'hide':''}">All data is stored <b>only in this browser on this computer</b>. Download a backup every day (takes 1 second) and keep it safe — on a pen drive, Google Drive or WhatsApp to yourself.</p>${IOS&&!CLOUD?'<p class="warn">iPad: Backup opens the Share sheet — choose “Save to Files” or WhatsApp. Note: removing the app icon from the Home Screen also deletes its data, so take a backup daily.</p>':''}
   <p class="muted">Last backup: ${S.lastBackup?new Date(S.lastBackup).toLocaleString('en-IN'):'never'} · Records: ${DB.stock.length} vehicles, ${DB.sales.length} sales, ${DB.daybook.length} day book entries, ${DB.enquiries.length} enquiries</p>
   <div class="row"><button class="btn" onclick="backupJSON()">⬇ Download full backup</button>
@@ -3325,8 +3326,14 @@ function download(name,text,type){
   if(IOS&&navigator.canShare){try{const fl=new File([text],name,{type});if(navigator.canShare({files:[fl]})){navigator.share({files:[fl]}).catch(e=>{if(e&&e.name!=='AbortError')dlAnchor(name,text,type)});return}}catch(e){}}
   dlAnchor(name,text,type)}
 function dlAnchor(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-function backupJSON(){DB.settings.lastBackup=new Date().toISOString();save();download(`deep-honda-backup-${today()}.json`,JSON.stringify(DB,null,1),'application/json');toast('Backup downloaded');if(tab==='dash'||tab==='set')render()}
-function restoreJSON(file){
+// No. 125: backup / restore only for the owners. Nobody from “Employees & access” – not even Full access – can use it.
+function bkOK(){ if(!CLOUD) return true; if(STAFF||VIEWER||!cloudEmail) return false;
+  const me=String(cloudEmail).toLowerCase(); if(accUsers().some(u=>u.email===me)) return false;
+  return emList(DB.settings.ruleAdmins||'').includes(me)||!!ACC }
+function bkSync(){ try{ document.body.classList.toggle('nobk',!bkOK()) }catch(e){} }
+function bkNo(){ if(bkOK()) return false; alert('🔒 Backup is only for the owner.'); return true }
+function backupJSON(){if(bkNo())return;DB.settings.lastBackup=new Date().toISOString();save();download(`deep-honda-backup-${today()}.json`,JSON.stringify(DB,null,1),'application/json');toast('Backup downloaded');if(tab==='dash'||tab==='set')render()}
+function restoreJSON(file){ if(bkNo()) return;
   if(!file) return; const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result); if(!d.settings||!Array.isArray(d.stock)) throw 0;
     if(!confirm((CLOUD?'⚠ CLOUD: data on ALL devices will be replaced by this backup!\n\n':'')+`Replace ALL current data with this backup?\n(${d.stock.length} vehicles, ${d.sales.length} sales, ${d.daybook.length} day book entries)`)) return;
@@ -3348,6 +3355,7 @@ function csv(which){
     inc:[['date','schallan','name','model','financer','financeAmount','incentiveTotal','ourShare','received'],()=>incRows().map(s=>({date:s.date,schallan:s.schallan||'',name:s.name||'',model:s.model||'',financer:txt(s.financer)||'',financeAmount:incBase(s),incentiveTotal:incFull(s),ourShare:incAmt(s),received:s.incOk?incDate(s):''}))],
     enqFU:[['list','no','date','name','mobile','wants','earlier','now','calls','next'],()=>enqFU().flatMap(g=>g.rows.map(r=>{const o={list:g.t};['no','date','name','mobile','wants','earlier','now','calls','next'].forEach((k,i)=>o[k]=r[i]);return o}))],
     callsR:[['date','time','enq','name','mobile','model','said','note','next'],()=>callRows(enqFrom||'0000',enqTo||today())],
+    plate:[['date','type','particulars','labour','paid','balance'],()=>{const D=npLedger(); return [...(npFrom?[{date:npFrom,type:'Opening balance',balance:D.ob}]:[]),...D.rows.map(r=>({date:r.date,type:r.type,particulars:r.part,labour:r.lab||'',paid:r.paid||'',balance:r.bal}))]}],
     calls:[['date','time','enq','name','mobile','model','said','note','next'],()=>{const D=talkDay||today();return callRows(D,D)}],
     dealerhisab:[['date','challan','model','colour','chassis','engine','purchaseRate','marginMoney','net','soldTo','remarks'],()=>dhRows().map(v=>{const x=dhSold(v);return {date:v.date,challan:v.challan||'',model:v.model||'',colour:v.colour||'',chassis:v.chassis||'',engine:v.engine||'',purchaseRate:num(v.cost)||'',marginMoney:num(v.mm)||'',net:num(v.cost)?num(v.cost)-num(v.mm):'',soldTo:x?x.name:'',remarks:dhRemark(v)}})],
     salemoney:[['date','challan','customer','model','dealTotal','downPaymentCash','online','finance','financer','oldBike','balance','moneyWith'],()=>smRows().map(r=>({date:r.x.date,challan:r.x.schallan||'',customer:r.x.name,model:r.x.model,dealTotal:saleTotal(r.x),downPaymentCash:r.cash,online:r.onl,finance:num(r.x.finance)||'',financer:finName(r.x.financer),oldBike:num(r.x.exchangeValue)||'',balance:r.bal>0.5?Math.round(r.bal):'',moneyWith:Object.entries(r.w).map(([k,v])=>k+' '+Math.round(v)).join(' | ')}))],
@@ -3437,10 +3445,10 @@ function holdings(){
 }
 const holdPill=h=>h.hold>0.5?`<span class="pill due">Has business money ${rs(h.hold)}</span>`:h.hold<-0.5?`<span class="pill open">Business owes him ${rs(-h.hold)}</span>`:'<span class="pill in">Settled</span>';
 function vAcc(){
-  const T=[['dealer','Dealer'],['rent','Rent & Salary'],['exp','Expenses'],['partners','Partners']];
+  const T=[['dealer','Dealer'],['rent','Rent & Salary'],['exp','Expenses'],['plate','Number Plate'],['partners','Partners']];
   $('#app').innerHTML=`<div class="card" style="padding:12px 16px"><div class="row"><div class="grow row" style="gap:6px">${T.map(([k,v])=>`<button class="btn ${accT===k?'':'plain'} sm" onclick="accT='${k}';vAcc()">${v}</button>`).join('')}</div>
     <span class="note" style="margin:0">Entries are made only in the <a href="#" onclick="go('day');return false">Day Book</a>. This page shows the accounts from them.</span></div></div><div id="acc"></div>`;
-  ({dealer:accDealer,rent:accRent,exp:accExp,partners:accPartners})[accT]();
+  ({dealer:accDealer,rent:accRent,exp:accExp,plate:accPlate,partners:accPartners})[accT]();
 }
 function accDealer(){
   const A=dealerAcct(), bal=A.purchase-A.mm-A.inc-A.paid, dn=DB.settings.dealerName||'';
@@ -3888,6 +3896,10 @@ function pdfData(which){
       rows:rows.map(e=>{const o=saidOf(e), c=(e.calls||[]).length; return [eNo(e),fd(e.date),e.name,e.phone,e.model,e.exchange,fd(e.followUp),e.status,o.k==='none'?'':(o.guess?'':saidL(o.k)+(o.note?' – '+o.note:''))+(c?` (${c} call${c>1?'s':''})`:''),e.notes]}),foot:[['','','Total: '+rows.length]]};
   }
   const PB=x=>x.by?pName(x.by)+(x.type==='in'?' (kept)':' (own pocket)'):'Business';
+  if(which==='plate'){ const D=npLedger();
+    return {title:'Number Plate Labour',sub:[npName(),npFrom||npTo?`${npFrom?fd(npFrom):'Start'} to ${fd(npTo||today())}`:'All dates','Balance '+npBal(D.cl)].filter(Boolean).join(' · '),num:[3,4,5],head:['Date','Type','Particulars','Labour','Paid','Balance'],
+      rows:[...(npFrom?[[fd(npFrom),'Opening balance','','','',npBal(D.ob)]]:[]),...D.rows.map(r=>[fd(r.date),r.type,r.part,r.lab?rs(r.lab):'',r.paid?rs(r.paid):'',npBal(r.bal)])],
+      foot:[['','','Total',rs(D.lab),rs(D.paid),npBal(D.cl)]]} }
   if(which==='exp'){
     const rows=oldest(exRows());
     return {title:'Expenses',sub:(exF||'All heads')+(exM?' · '+mLabel(exM):''),num:[3],head:['Date','Head','Used for (remarks)','Amount','Shop / vendor','Bill no','Mode','Paid by'],
@@ -4176,7 +4188,7 @@ Extract every money transaction shown.
 - direction: "out" if the showroom paid money (expense bill, purchase, payment made); "in" if the showroom received money. On a day book page, Receipts / आमद are "in" and Payments / खर्चा are "out".
 - particulars: a short description, e.g. "Electricity bill UHBVN", "Tea", "Plumber", "Received from Ramesh – booking". Keep Hindi words if written in Hindi. Resolve ditto marks ("-do-", "〃") from the line above.
 - head: the account head. For "out" choose exactly one of: ${HEADS_OUT.filter(h=>!isCapH(h)).join(' | ')}. For "in" choose one of: ${HEADS_IN.filter(h=>!isCapH(h)).join(' | ')}.
-  Guide: spare parts / oil / battery / tyres / tools bought for servicing vehicles → Spare Parts Expenses; mechanic labour, compressor, workshop repairs → Workshop Expenses; electricity, tea, stationery, cleaning, internet, phone, fuel, advertising → Showroom Expenses; shop rent → Rent; staff salary → Salary & Wages; Honda distributor / dealer payment → Payment to Dealer; payment to a spare-parts supplier against his account → Payment to Spare Parts Supplier; anything else → Miscellaneous Expenses.
+  Guide: spare parts / oil / battery / tyres / tools bought for servicing vehicles → Spare Parts Expenses; mechanic labour, compressor, workshop repairs → Workshop Expenses; electricity, tea, stationery, cleaning, internet, phone, fuel, advertising → Showroom Expenses; number plate fitting labour → Number Plate Labour; shop rent → Rent; staff salary → Salary & Wages; Honda distributor / dealer payment → Payment to Dealer; payment to a spare-parts supplier against his account → Payment to Spare Parts Supplier; anything else → Miscellaneous Expenses.
 - vendor: shop / company name on the bill, else "".
 - amount: the final total (including tax), number only.
 - mode: UPI for UPI screenshots, Cheque for cheques, Bank for NEFT / RTGS / IMPS / bank transfer, otherwise Cash.
@@ -4752,8 +4764,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=123;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-23T21:00';
+const APP_NO=125;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-23T22:00';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -4775,7 +4787,7 @@ function whoChip(){const c=$('#hWho'); if(!c) return; const on=CLOUD&&(cloudRead
   else { const own=emList(DB.settings.ruleAdmins||'').includes(me), u=accUsers().find(x=>x.email===me);
     c.innerHTML=`${own||!u?'👑':'⭐'} <b>${own||!u?'Owner':esc(u.name)}</b>`; c.title=me; }   // No. 105: just "Owner" 
 }
-function setSync(s){whoChip();verLine();const ho=$('#hOut'); if(ho) ho.classList.toggle('hide',!(CLOUD&&(cloudReady||STAFF))); const hr=$('#hRep'); if(hr) hr.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady)); const hp=$('#hPur'); if(hp) hp.classList.toggle('hide',STAFF||VIEWER||(CLOUD&&!cloudReady));const hm=$('#hMsg'); if(hm) hm.classList.toggle('hide',!CLOUD||!cloudReady||STAFF||VIEWER);['#hChk','#hChg'].forEach(q=>{const b=$(q); if(b) b.classList.toggle('hide',STAFF||VIEWER||(CLOUD&&!cloudReady))});try{hdrCounts()}catch(e){}try{msgWatch()}catch(e){}if(s!==undefined)SYNC_ST=s;const t=syncLabel();const a=$('#sync');if(a)a.textContent=t;const b=$('#sync2');if(b)b.textContent=t}
+function setSync(s){whoChip();bkSync();verLine();const ho=$('#hOut'); if(ho) ho.classList.toggle('hide',!(CLOUD&&(cloudReady||STAFF))); const hr=$('#hRep'); if(hr) hr.classList.toggle('hide',STAFF||(CLOUD&&!cloudReady)); const hp=$('#hPur'); if(hp) hp.classList.toggle('hide',STAFF||VIEWER||(CLOUD&&!cloudReady));const hm=$('#hMsg'); if(hm) hm.classList.toggle('hide',!CLOUD||!cloudReady||STAFF||VIEWER);['#hChk','#hChg'].forEach(q=>{const b=$(q); if(b) b.classList.toggle('hide',STAFF||VIEWER||(CLOUD&&!cloudReady))});try{hdrCounts()}catch(e){}try{msgWatch()}catch(e){}if(s!==undefined)SYNC_ST=s;const t=syncLabel();const a=$('#sync');if(a)a.textContent=t;const b=$('#sync2');if(b)b.textContent=t}
 addEventListener('online',()=>setSync());addEventListener('offline',()=>setSync());
 
 async function cloudInit(){
@@ -5037,7 +5049,7 @@ function accSeed(){ // first time: give the old staff list (Gurvinder) all emplo
 function accListen(){
   const {F,db}=FB; let first=true;
   UNSUB.push(F.onSnapshot(F.doc(db,'shops',SHOP,'meta','access'),snap=>{
-    ACC=snap.exists()?snap.data():null; ACC_ERR='';
+    ACC=snap.exists()?snap.data():null; ACC_ERR=''; bkSync();
     if(VIEWER&&!((ACC&&ACC.view)||[]).includes(String(cloudEmail).toLowerCase())){ location.reload(); return }
     if(first&&!snap.exists()&&!snap.metadata.fromCache) accWrite(accSeed());
     first=false; if($('#accBox')) $('#accBox').innerHTML=accTable();
@@ -5123,7 +5135,7 @@ function cloudCard(){
   <p class="note" style="margin-top:0">Every entry is saved to the cloud automatically and appears on other devices within seconds. Without internet you can keep working; it syncs when you are back online.</p>
   <div class="row" style="margin-top:8px"><button class="btn plain" onclick="cloudLogout()">Logout</button>
   ${!FB_CONFIG?`<button class="btn plain" onclick="if(confirm('Turn off cloud on this device? (cloud data will not be deleted)')){try{localStorage.removeItem(FBK)}catch(e){};cloudLogout()}">Turn off cloud on this device</button>`:''}
-  ${pre?`<button class="btn plain" onclick="download('old-device-data-${today()}.json',localStorage.getItem(PRE),'application/json')">⬇ This device’s old (pre-cloud) data</button>`:''}</div>
+  ${pre?`<button class="btn plain" onclick="if(!bkNo())download('old-device-data-${today()}.json',localStorage.getItem(PRE),'application/json')">⬇ This device’s old (pre-cloud) data</button>`:''}</div>
   ${rulesBox(cloudEmail)}</div>`;
 }
 /* ---------- sale entries by staff (staff login) ---------- */
@@ -6139,6 +6151,78 @@ function attCfgSync(){
   FB.F.setDoc(FB.F.doc(FB.db,'shops',SHOP,'meta','attcfg'),{...d,at:Date.now()}).catch(()=>{LAST_AC=''});
 }
 
+
+/* ===== No. 124: 🔢 Number plate labour account (Accounts → Number Plate) =====
+   Each sale keeps its own plate job: s.npL = labour ₹, s.npOk = 1 when the plate is fitted, s.npDate = fitted on.
+   Only fitted (ticked) plates are counted. Payments are Day Book entries with head “Number Plate Labour”. */
+var npF='', npQ='', npFrom='', npTo='';
+function npRate(){ return num(DB.settings.npRate) }
+function npName(){ return txt(DB.settings.npName) }
+function npIn(d){ return (!npFrom||(d||'')>=npFrom)&&(!npTo||(d||'')<=npTo) }
+function npJobs(){ return DB.sales.filter(s=>s.npOk) }
+function npPays(){ return DB.daybook.filter(d=>d.head===H.plate) }
+function npSg(d){ return d.type==='in'?-num(d.amount):num(d.amount) }
+function npSum(){ const J=npJobs(), P=npPays(), lab=J.reduce((a,s)=>a+num(s.npL),0), paid=P.reduce((a,d)=>a+npSg(d),0);
+  return {n:J.length,lab,paid,bal:lab-paid,pend:DB.sales.length-J.length} }
+function npRows(){ const q=npQ.trim().toLowerCase();
+  return DB.sales.filter(s=>npIn(s.date)&&(!npF||(npF==='ok'?s.npOk:!s.npOk))&&(!q||[s.name,s.phone,s.schallan,s.model,s.chassis].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||num(b.inv)-num(a.inv)) }
+function npLedger(){
+  const A=[...npJobs().map(s=>({date:s.npDate||s.date||'',k:0,c:num(s.inv),sale:s.id,type:'Labour',part:`${s.name||''} · ${s.model||''}${txt(s.schallan)?' · sale challan '+txt(s.schallan):''}`,lab:num(s.npL),paid:0})),
+    ...npPays().map(d=>({date:d.date||'',k:1,c:num(d.created),day:d.id,type:d.type==='in'?'Returned':'Payment',part:[d.vendor,d.particulars,d.bill&&'Bill '+d.bill,d.mode,d.by?'paid by '+pName(d.by):''].filter(Boolean).join(' · '),lab:0,paid:npSg(d)}))]
+    .sort((a,b)=>a.date.localeCompare(b.date)||a.k-b.k||a.c-b.c);
+  let bal=0, ob=0; const rows=[];
+  A.forEach(r=>{ bal+=r.lab-r.paid; r.bal=bal; if(npFrom&&r.date<npFrom) ob=bal; else if(!npTo||r.date<=npTo) rows.push(r) });
+  return {ob,rows,lab:rows.reduce((a,r)=>a+r.lab,0),paid:rows.reduce((a,r)=>a+r.paid,0),cl:rows.length?rows[rows.length-1].bal:ob} }
+function npBal(v){ return Math.abs(v)<0.5?'₹0':v>0?rs(v)+' to pay':rs(-v)+' advance' }
+function npRedo(){ const y=scrollY; accPlate(); scrollTo(0,y) }
+function npSet(id,k,v){ const s=DB.sales.find(x=>x.id===id); if(!s) return;
+  if(k==='ok'){
+    if(v){ const a=num(s.npL)||npRate(); if(a<=0){ alert('Enter the labour ₹ for this plate, or fill “Labour per plate” at the top first.'); npRedo(); return }
+      s.npL=a; s.npOk=1; if(!s.npDate) s.npDate=s.date||today() }
+    else { delete s.npOk; delete s.npDate; delete s.npL } }
+  else if(k==='l'){ const a=num(v); if(s.npOk&&a<=0){ alert('Labour cannot be empty for a fitted plate. Remove the tick instead.'); npRedo(); return } if(a>0) s.npL=a; else delete s.npL }
+  else if(k==='d'){ if(!v||v>today()){ alert(v?'The date cannot be in the future.':'Enter the date.'); npRedo(); return } s.npDate=v }
+  save(); npRedo() }
+function npAll(){ const L=npRows().filter(s=>!s.npOk), r=npRate(); if(!L.length){ toast('No pending plate in this list'); return }
+  if(r<=0&&L.some(s=>!num(s.npL))){ alert('Fill “Labour per plate” at the top first.'); return }
+  const T=L.reduce((a,s)=>a+(num(s.npL)||r),0);
+  if(!confirm(`Mark ${L.length} plate${L.length>1?'s':''} as fitted?\n\nLabour ${rs(T)} will be added to the number plate account.\n“Fitted on” will be the sale date.`)) return;
+  L.forEach(s=>{ s.npL=num(s.npL)||r; s.npOk=1; s.npDate=s.npDate||s.date||today() }); save(); npRedo(); toast(`✓ ${L.length} plates marked fitted – ${rs(T)}`) }
+function npPay(){ const b=npSum().bal; dayPreset={type:'out',head:H.plate,vendor:npName(),amount:b>0.5?b:'',particulars:'Number plate labour'}; go('day') }
+function npList(){ const L=npRows(), t=L.filter(s=>s.npOk).reduce((a,s)=>a+num(s.npL),0), r=npRate();
+  $('#npList').innerHTML=L.length?`<div class="tablewrap"><table class="nice"><thead><tr><th>Fitted</th><th class="num">Labour ₹</th><th>Fitted on</th><th>Sale date</th><th>Sale challan</th><th>Customer</th><th>Vehicle</th></tr></thead><tbody>
+   ${L.map(s=>`<tr><td><input type="checkbox" style="width:22px;height:22px" ${s.npOk?'checked':''} onchange="npSet('${s.id}','ok',this.checked)"></td>
+    <td class="num"><input inputmode="decimal" style="width:90px;text-align:right" value="${num(s.npL)||''}" placeholder="${r||'₹'}" onchange="npSet('${s.id}','l',this.value)"></td>
+    <td>${s.npOk?`<input type="date" style="width:auto" max="${today()}" value="${esc(s.npDate||'')}" onchange="npSet('${s.id}','d',this.value)">`:'<span class="pill due">Not yet</span>'}</td>
+    <td style="white-space:nowrap">${fd(s.date)}</td><td>${esc(s.schallan||'')}</td><td><a href="#" onclick="viewSale('${s.id}');return false"><b>${esc(s.name)}</b></a><div class="sub2">${esc(s.phone||'')}</div></td><td>${esc(s.model||'')}<div class="sub2">${esc(s.colour||'')}</div></td></tr>`).join('')}</tbody>
+   <tfoot><tr class="tot"><td>${L.filter(s=>s.npOk).length} of ${L.length}</td><td class="num">${rs(t)}</td><td colspan="5"></td></tr></tfoot></table></div>`:'<div class="empty">No sales in this list.</div>' }
+function accPlate(){ const S=npSum(), D=npLedger();
+  $('#acc').innerHTML=`<div class="stats">
+    <div class="stat"><div class="k">Plates fitted</div><div class="v">${S.n}</div><div class="sub2">${S.pend} not yet ticked</div></div>
+    <div class="stat"><div class="k">Total labour</div><div class="v">${rs(S.lab)}</div></div>
+    <div class="stat"><div class="k">Labour paid</div><div class="v" style="color:var(--green)">${rs(S.paid)}</div></div>
+    <div class="stat"><div class="k">${S.bal<-0.5?'Paid in advance':'Balance to pay'}</div><div class="v" style="color:${S.bal>0.5?'var(--red)':'var(--green)'}">${rs(Math.abs(S.bal))}</div></div></div>
+  <div class="card"><div class="row" style="margin-bottom:10px;gap:10px"><h2 class="grow" style="margin:0">🔢 Number plate labour</h2>
+    <label style="flex-direction:row;align-items:center;gap:6px">Fitter name <input id="npNm" value="${esc(npName())}" placeholder="who fits the plates" style="width:170px" onchange="DB.settings.npName=txt(this.value);save();toast('Name saved')"></label>
+    <label style="flex-direction:row;align-items:center;gap:6px">Labour per plate ₹ <input id="npRt" value="${npRate()||''}" inputmode="decimal" placeholder="₹" style="width:90px" onchange="DB.settings.npRate=num(this.value);save();npRedo();toast('Rate saved – used for new ticks')"></label>
+    <button class="btn sm" onclick="npPay()">+ Pay labour</button></div>
+   <div class="row" style="gap:8px;margin-bottom:10px;align-items:flex-end">
+    <label>From<input type="date" value="${npFrom}" onchange="npFrom=this.value;npRedo()"></label><label>To<input type="date" value="${npTo}" onchange="npTo=this.value;npRedo()"></label></div>
+   <div class="row" style="gap:8px;margin-bottom:10px">
+    <select style="width:auto" onchange="npF=this.value;npList()"><option value="">All sales</option><option value="no" ${npF==='no'?'selected':''}>Not yet fitted</option><option value="ok" ${npF==='ok'?'selected':''}>Fitted</option></select>
+    <input type="search" placeholder="Name, mobile, challan…" style="width:200px" value="${esc(npQ)}" oninput="npQ=this.value;npList()">
+    <button class="btn plain sm" onclick="npAll()">✓ Mark all in this list fitted</button></div>
+   <div id="npList"></div>
+   <p class="note">Tick a sale when its number plate is fitted – the labour is then added to the account. Money is paid from the Day Book (head “${H.plate}”), so cash in hand stays right.</p></div>
+  <div class="card"><div class="row" style="margin-bottom:12px"><h2 class="grow" style="margin:0">Account statement${npName()?' – '+esc(npName()):''}</h2>
+    <button class="btn plain sm" onclick="csv('plate')">Export Excel (CSV)</button><button class="btn plain sm" onclick="pdfExport('plate')">📄 PDF</button></div>
+   ${D.rows.length||Math.abs(D.ob)>0.5?`<div class="tablewrap"><table class="nice"><thead><tr><th>Date</th><th>Type</th><th>Particulars</th><th class="num">Labour</th><th class="num">Paid</th><th class="num">Balance</th><th></th></tr></thead><tbody>
+    ${npFrom?`<tr><td>${fd(npFrom)}</td><td colspan="4"><b>Opening balance</b></td><td class="num"><b>${npBal(D.ob)}</b></td><td></td></tr>`:''}
+    ${D.rows.map(r=>`<tr><td style="white-space:nowrap">${fd(r.date)}</td><td><span class="pill ${r.type==='Labour'?'due':'in'}">${r.type}</span></td><td class="wrap">${esc(r.part)}</td><td class="num">${r.lab?rs(r.lab):''}</td><td class="num">${r.paid?rs(r.paid):''}</td><td class="num"><b>${npBal(r.bal)}</b></td>
+     <td>${r.day?`<button class="btn plain sm" onclick="editDay('${r.day}')">Edit</button>`:`<button class="btn plain sm" onclick="viewSale('${r.sale}')">Open sale</button>`}</td></tr>`).join('')}</tbody>
+    <tfoot><tr class="tot"><td colspan="3">Total</td><td class="num">${rs(D.lab)}</td><td class="num">${rs(D.paid)}</td><td class="num">${npBal(D.cl)}</td><td></td></tr></tfoot></table></div>`:'<div class="empty">Nothing yet. Fill “Labour per plate”, then tick the sales whose plate is fitted.</div>'}</div>`;
+  npList() }
 </script>
 </body>
 </html>
