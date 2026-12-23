@@ -946,7 +946,7 @@ function actCard(){
 
 // ===== Attendance register (employees from Accounts → Rent & Salary) =====
 let attM='';
-const ATT=[['P','Present','#e6f4ea','#1e7b34'],['A','Absent','#fde8e8','#b42318'],['H','Half day','#fff4e0','#a85d00'],['L','Leave','#e8f0fe','#1a56c4']];
+const ATT=[['P','Present','#e6f4ea','#1e7b34'],['A','Absent','#fde8e8','#b42318'],['H','Half day','#fff4e0','#a85d00'],['L','Leave','#e8f0fe','#1a56c4'],['O','Off','#eef0f3','#555']];
 const attRec=(pid,m)=>(DB.attendance=DB.attendance||[]).find(r=>r.id==='a_'+pid+'_'+m);
 function attSet(pid,m,d,v){
   let r=attRec(pid,m); if(!r){r={id:'a_'+pid+'_'+m,pid,m,d:{}};DB.attendance.push(r)}
@@ -980,7 +980,7 @@ function attStats(e,m,D){ const y=+m.slice(0,4), mo=+m.slice(5,7), nd=new Date(y
     if(!isOff) work++; const tin=r&&r.t&&r.t[d]&&r.t[d].in; if(tin&&hmMin(tin)>hmMin(cf.inT)) late++ }
   const paid=P+H/2+off, pct=work?Math.round((P+H/2)*100/Math.max(1,work-(cf.off!==''?0:0))):0;
   return {P,H,A,L,off,late,paid,pct:Math.min(100,pct),nd,sal:num(e.salary)?Math.round(num(e.salary)*paid/nd):null} }
-function vAtt(){
+function vAttOld(){
   const t=today(), D=attDay||t, m=D.slice(0,7), d=D.slice(8,10), E=emps(), isT=D===t, cf=attCfg(), y=+m.slice(0,4), mo=+m.slice(5,7), nd=new Date(y,mo,0).getDate();
   const isOffDay=cf.off!==''&&new Date(D).getDay()===+cf.off;
   const col={P:['#e6f4ea','#1e7b34'],A:['#fde8e8','#b42318'],H:['#fff4e0','#a85d00'],L:['#e8f0fe','#1a56c4']};
@@ -4752,8 +4752,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=122;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-23T19:00';
+const APP_NO=123;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-23T21:00';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -5947,6 +5947,196 @@ async function sattLeft(id){
     SATT.busy=0; if(r&&r.t&&r.t[dd]&&r.t[dd].out===t) toast('✔ Leaving time saved'); else alert('⚠ Not saved – check internet and try again.') }
   catch(e){ SATT.busy=0; alert('⚠ Not saved – '+((e&&e.code)||e)) }
   sattView();
+}
+
+
+
+/* ===== No. 123: 🗓️ Attendance page like the Hero app – Today Attendance · Month + salary · 👥 Employees =====
+   Same data as before: attendance docs a_<pid>_<month> {d:{dd:'P'|'H'|'L'|'O'|'A'}, t:{dd:{in,out}}, au (🤖), hx (½ from going early), sb (marked by)}.
+   Weekly off = Saturday (per employee: Saturday / Sunday / None; guards none). Off-day worked = extra pay. */
+var attView='day', attMon='';
+var AV_OFFD={sat:6,sun:0,none:-1};
+function avEmps(){ return emps().filter(e=>e.active!==false) }
+function avGuard(e){ return /guard|watchman|chowkidar|गार्ड|चौकीदार/i.test(String((e&&e.role)||'')) }
+function avOffOf(e){ return avGuard(e)?'none':((e&&e.off)||'sat') }
+function avOff(m,dd,e){ return new Date(+m.slice(0,4),+m.slice(5,7)-1,+dd).getDay()===AV_OFFD[avOffOf(e)] }
+function avIn(e){ const h=hmMin((e&&e.tin)||attCfg().inT); return h==null?600:h }
+function avOut(){ const h=hmMin(attOutT()); return h==null?1140:h }
+function avDim(m){ return new Date(+m.slice(0,4),+m.slice(5,7),0).getDate() }
+function avGet(e,m,dd){ const r=attRec(e.id,m), T=(r&&r.t||{})[dd]||{}; return {r,v:(r&&r.d||{})[dd]||'',tin:T.in||'',tout:T.out||'',au:!!(r&&r.au&&r.au[dd]),hx:!!(r&&r.hx&&r.hx[dd]),sb:(r&&r.sb||{})[dd]||''} }
+function avLate(e,x){ if(x.v!=='P'||!x.tin) return 0; const a=hmMin(x.tin), b=avIn(e); return a!=null&&a>b?a-b:0 }
+function avEarly(e,x){ if(!x.tout) return 0; const o=hmMin(x.tout); return o!=null&&o<avOut()?avOut()-o:0 }
+function avRec(e,m){ let r=attRec(e.id,m); if(!r){ r={id:'a_'+e.id+'_'+m,pid:e.id,m,d:{}}; DB.attendance.push(r) } r.d=r.d||{}; return r }
+function avLbl(x){ return !x.v?'—':x.v==='P'?(x.tin||'P')+(x.tout?' → '+x.tout:''):x.v==='H'?'½'+(x.tout?' → '+x.tout:''):x.v==='L'?'L':x.v==='O'?'Off':x.v==='A'?'A':x.v }
+function avCls(x){ return !x.v?'#f1f2f4;color:#888':x.v==='P'?'#e6f4ea;color:#1e7b34':x.v==='H'?'#fff4e0;color:#a85d00':x.v==='O'?'#eef0f3;color:#555':'#fde8e8;color:#b42318' }
+function avDay(){ return attDay||today() }
+function avMark(id,v){
+  if(VIEWER) return viewToast();
+  const D=avDay(), m=D.slice(0,7), dd=D.slice(8,10), e=emps().find(x=>x.id===id); if(!e) return;
+  const r=avRec(e,m); r.t=r.t||{};
+  if(r.au) delete r.au[dd];
+  if(!v){ delete r.d[dd]; delete r.t[dd]; if(r.hx) delete r.hx[dd] }
+  else if(v==='P'){ const ti=document.getElementById('avt_'+id); let tin=(r.t[dd]||{}).in||(ti&&ti.value)||'';
+    if(!(r.t[dd]||{}).in&&D===today()&&r.d[dd]!=='P') tin=nowHM();
+    r.d[dd]='P'; r.t[dd]={...(r.t[dd]||{}),in:tin||attCfg().inT}; if(r.hx&&r.hx[dd]){ delete r.hx[dd]; delete r.t[dd].out } }
+  else { r.d[dd]=v; if(v!=='H'&&r.t[dd]){ delete r.t[dd] } if(r.hx) delete r.hx[dd] }
+  r.by=cloudEmail||''; save(); vAtt();
+}
+function avTime(id,val){
+  if(VIEWER) return viewToast();
+  const D=avDay(), m=D.slice(0,7), dd=D.slice(8,10), e=emps().find(x=>x.id===id); if(!e) return;
+  const r=avRec(e,m); if(r.d[dd]!=='P'&&r.d[dd]!=='H') return;
+  r.t=r.t||{}; r.t[dd]={...(r.t[dd]||{}),in:val}; r.by=cloudEmail||''; save(); vAtt();
+}
+function avLeft(id,clr){
+  if(VIEWER) return viewToast();
+  const D=avDay(), m=D.slice(0,7), dd=D.slice(8,10), e=emps().find(x=>x.id===id); if(!e) return;
+  const r=avRec(e,m), x=avGet(e,m,dd); r.t=r.t||{};
+  if(clr){ if(!confirm('Remove leaving time for '+e.name+'?')) return; if(r.t[dd]) delete r.t[dd].out; if(r.hx&&r.hx[dd]){ delete r.hx[dd]; r.d[dd]='P' } r.by=cloudEmail||''; save(); return vAtt() }
+  if(x.v!=='P') return alert('Mark Present first.');
+  const t=attFix(prompt(e.name+' – leaving at what time? (24-hour, e.g. 14:30)',D===today()?nowHM():String(Math.floor((avOut()-60)/60)).padStart(2,'0')+':00')||''); if(!t) return;
+  const a=hmMin(x.tin), o=hmMin(t); if(a!=null&&o<=a) return alert('Leaving time must be after the arrival time.');
+  if(o>=avOut()) return alert('That is closing time ('+attOutT()+') or later – no need to mark early leaving.');
+  const st=a!=null?a:avIn(e), half=o-st<(avOut()-avIn(e))/2;
+  r.t[dd]={...(r.t[dd]||{}),out:t}; if(half){ r.d[dd]='H'; r.hx={...(r.hx||{}),[dd]:1} }
+  r.by=cloudEmail||''; save(); toast(half?'🚪 Left '+t+' – counts as ½ day':'🚪 Left '+t+' – '+(avOut()-o)+' min early'); vAtt();
+}
+function avAll(rest){
+  if(VIEWER) return viewToast();
+  const D=avDay(), m=D.slice(0,7), dd=D.slice(8,10), E=avEmps(), tin=D===today()?nowHM():'';
+  const diff=E.filter(e=>{const v=avGet(e,m,dd).v; return v&&v!=='P'});
+  if(!rest&&!confirm(`${fd(D)}: mark ALL ${E.length} employees Present?${diff.length?`\n${diff.length} marked differently (${diff.map(e=>e.name).join(', ')}) will also become Present.`:''}`)) return;
+  let n=0; E.forEach(e=>{ const r=avRec(e,m), v=r.d[dd]||''; if(rest?v:v==='P') return; r.d[dd]='P'; r.t=r.t||{}; r.t[dd]={in:(r.t[dd]||{}).in||tin||(e.tin||attCfg().inT)}; if(r.au) delete r.au[dd]; if(r.hx) delete r.hx[dd]; r.by=cloudEmail||''; n++ });
+  if(n){ save(); toast(`✓ ${n} marked Present`) } vAtt();
+}
+function avCycle(id,m,dd){
+  if(VIEWER) return viewToast();
+  const e=emps().find(x=>x.id===id); if(!e) return; const r=avRec(e,m), o=['P','H','L','O',''], cur=r.d[dd]||'', k=o.indexOf(cur==='A'?'L':cur);
+  const v=o[(k+1)%o.length]; if(v) r.d[dd]=v; else delete r.d[dd]; if(r.au) delete r.au[dd]; if(v!=='P'&&v!=='H'&&r.t) delete r.t[dd]; r.by=cloudEmail||''; save(); vAtt();
+}
+function avAllDay(m,dd){
+  if(VIEWER) return viewToast();
+  const E=avEmps(); if(!confirm(`${fd(m+'-'+dd)}: mark ALL ${E.length} employees Present?`)) return;
+  E.forEach(e=>{ const r=avRec(e,m); if(r.d[dd]!=='P'){ r.d[dd]='P'; if(r.au) delete r.au[dd]; r.by=cloudEmail||'' } }); save(); vAtt();
+}
+function avCalc(e,m){
+  const dim=avDim(m), t=today(), c={P:0,H:0,L:0,O:0,X:0,SP:0,SH:0,SO:0,late:0,lateMin:0,early:0,earlyMin:0,eH:0};
+  for(let i=1;i<=dim;i++){ const dd=String(i).padStart(2,'0'), x=avGet(e,m,dd), v=x.v==='A'?'L':x.v;
+    const lt=avLate(e,x); if(lt){c.late++; c.lateMin+=lt} const er=avEarly(e,x); if(er){c.early++; c.earlyMin+=er} if(x.hx) c.eH++;
+    if(avOff(m,dd,e)){ if(!v||v==='O'||v==='L') c.SO++; else if(v==='H') c.SH++; else c.SP++; continue }
+    if(!v){ if(m+'-'+dd<=t) c.X++; continue }
+    c[v]=(c[v]||0)+1 }
+  const free=num(((DB.settings.attFree||{})[m])), lv=Math.max(0,c.L+c.H/2-free), sal=num(e.salary), per=sal/dim, satRate=num(e.sat)||per, extra=(c.SP+c.SH/2)*satRate;
+  return {...c,dim,free,lv,per,satRate,extra,ded:lv*per,pay:sal-lv*per+extra} }
+function avFree(m,v){ if(VIEWER) return viewToast(); DB.settings.attFree={...(DB.settings.attFree||{}),[m]:num(v)}; save(); vAtt() }
+function avEmpSet(id,k,v){
+  if(VIEWER) return viewToast();
+  const L=emps(), e=L.find(x=>x.id===id); if(!e) return;
+  if(k==='name'){ v=txt(v); if(!v) return vAtt() }
+  if(k==='salary'||k==='sat') v=num(v);
+  if(k==='active') v=!!v;
+  e[k]=v; DB.settings.employees=L; save(); toast('✓ '+e.name+' saved'); vAtt();
+}
+function avEmpAdd(){
+  if(VIEWER) return viewToast();
+  const f=document.getElementById('avNew'); if(!f) return; const d=formData(f), n=txt(d.name);
+  if(!n) return alert('Write the name.'); if(emps().some(e=>e.name.toLowerCase()===n.toLowerCase())) return alert('Already in the list.');
+  DB.settings.employees=[...emps(),{id:'e'+uid(),name:n,role:txt(d.role),salary:num(d.salary),tin:d.tin||'',off:d.off||'sat',sat:num(d.sat),active:true}];
+  save(); toast('✓ '+n+' added'); vAtt();
+}
+function vAtt(){
+  if(!attMon) attMon=today().slice(0,7);
+  const tabs=`<div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">${[['day','🗓️ Today Attendance'],['month','📅 Month + salary'],['emp','👥 Employees']].map(([v,l])=>`<button class="btn ${attView===v?'':'plain '}sm" onclick="attView='${v}';vAtt()">${l}</button>`).join('')}<button class="btn plain sm" style="margin-left:auto" onclick="accT='rent';go('acc')">Salary payments →</button></div>`;
+  const E=avEmps(), ro=VIEWER;
+  if(attView==='emp'){
+    const A=emps(), offSel=(e)=>`<select style="width:auto;min-height:32px" ${ro?'disabled':''} onchange="avEmpSet('${e.id}','off',this.value)">${[['sat','Saturday'],['sun','Sunday'],['none','No weekly off']].map(([v,l])=>`<option value="${v}" ${avOffOf(e)===v?'selected':''}>${l}</option>`).join('')}</select>`;
+    $('#app').innerHTML=tabs+`<div class="card"><h2 style="margin-top:0">👥 Employees</h2>
+     <p class="note" style="margin-top:0">Duty time = when he should come (after that = Late). Weekly off = Saturday unless changed. <b>Off-day rate</b> = what he gets for working on his weekly off (empty = monthly salary ÷ days in the month). Guards (role “guard”) have no weekly off.</p>
+     <div class="tablewrap"><table class="nice"><thead><tr><th>Name</th><th>Role</th><th>Duty time</th><th>Weekly off</th><th class="num">Monthly salary ₹</th><th class="num">Off-day rate ₹</th><th>Status</th></tr></thead><tbody>
+     ${A.map(e=>`<tr style="${e.active===false?'opacity:.55':''}"><td><input value="${esc(e.name)}" ${ro?'disabled':''} style="min-width:140px" onchange="avEmpSet('${e.id}','name',this.value)"></td>
+       <td><input value="${esc(e.role||'')}" ${ro?'disabled':''} placeholder="e.g. Sales" style="min-width:110px" onchange="avEmpSet('${e.id}','role',this.value)"></td>
+       <td><input type="time" value="${esc(e.tin||'')}" ${ro?'disabled':''} style="width:auto" title="Empty = ${attCfg().inT}" onchange="avEmpSet('${e.id}','tin',this.value)"></td>
+       <td>${offSel(e)}</td>
+       <td class="num"><input inputmode="decimal" value="${num(e.salary)||''}" ${ro?'disabled':''} style="width:110px;text-align:right" onchange="avEmpSet('${e.id}','salary',this.value)"></td>
+       <td class="num"><input inputmode="decimal" value="${num(e.sat)||''}" ${ro?'disabled':''} placeholder="${num(e.salary)?Math.round(num(e.salary)/30):''}" style="width:100px;text-align:right" onchange="avEmpSet('${e.id}','sat',this.value)"></td>
+       <td>${ro?(e.active===false?'Left':'Working'):`<select style="width:auto;min-height:32px" onchange="avEmpSet('${e.id}','active',this.value==='1')"><option value="1" ${e.active!==false?'selected':''}>👥 Working</option><option value="0" ${e.active===false?'selected':''}>👋 Left</option></select>`}</td></tr>`).join('')}</tbody></table></div>
+     ${ro?'':`<h3 style="margin:16px 0 6px">➕ Add employee</h3><form id="avNew" class="grid" onsubmit="event.preventDefault();avEmpAdd()">
+       <label>Name<input name="name" required></label><label>Role<input name="role" placeholder="e.g. Sales / Helper / Guard"></label>
+       <label>Duty time<input name="tin" type="time" value="${attCfg().inT}"></label>
+       <label>Weekly off<select name="off"><option value="sat">Saturday</option><option value="sun">Sunday</option><option value="none">No weekly off</option></select></label>
+       <label>Monthly salary ₹<input name="salary" inputmode="decimal"></label><label>Off-day rate ₹ <span class="muted">(optional)</span><input name="sat" inputmode="decimal"></label>
+       <div class="span2"><button class="btn">Add employee</button></div></form>`}</div>`;
+    return;
+  }
+  if(attView==='month'){
+    const m=attMon, dim=avDim(m), R=E.map(e=>({e,c:avCalc(e,m)})), sum=f=>R.reduce((a,x)=>a+f(x),0);
+    const stat=(l,v,s,c)=>`<div class="stat"><div class="k">${l}</div><div class="v" style="color:${c||'inherit'}">${v}</div>${s?`<div class="sub2">${s}</div>`:''}</div>`;
+    $('#app').innerHTML=tabs+`<div class="card">
+     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="month" value="${m}" style="width:auto" onchange="attMon=this.value||today().slice(0,7);vAtt()">
+       <label style="margin:0;flex-direction:row;align-items:center;gap:6px">Free leaves per month<input type="number" style="width:70px" value="${num((DB.settings.attFree||{})[m])}" ${ro?'disabled':''} onchange="avFree('${m}',this.value)"></label>
+       <span class="muted" style="font-size:12.5px">Click a cell to change it (P → ½ → L → Off → blank) · click a <b>date number</b> = all present that day · Off = day off (no deduction)</span></div>
+     <div class="stats" style="margin-bottom:12px">${stat('Total salary',rs(sum(x=>num(x.e.salary))))}${stat('Off-day (Saturday) extra',rs(sum(x=>x.c.extra)),sum(x=>x.c.SP+x.c.SH/2)+' off-days worked')}${stat('Deduction (leave)',rs(sum(x=>x.c.ded)),'','#b42318')}${stat('To pay',rs(sum(x=>x.c.pay)),'','#127a2e')}${stat('Attendance due',sum(x=>x.c.X),'days not marked',sum(x=>x.c.X)?'#b42318':'')}</div>
+     <div class="tablewrap"><table class="nice" style="font-size:12.5px"><thead><tr><th>Employee</th>${Array.from({length:dim},(_,k)=>{const dd=String(k+1).padStart(2,'0'), wd=new Date(+m.slice(0,4),+m.slice(5,7)-1,k+1).getDay();
+        return `<th title="Click: all present on this day" ${ro?'':`onclick="avAllDay('${m}','${dd}')"`} style="cursor:pointer;padding:4px;text-align:center;${wd===6?'background:#eef3ff;color:#2456c7':wd===0?'color:#b42318':''}">${k+1}${wd===6?"<div style='font-size:9px'>Sat</div>":''}</th>`}).join('')}
+       <th class="num">P</th><th class="num" title="Came after duty time">Late</th><th class="num">½</th><th class="num">L</th><th class="num">Off</th><th class="num">Off-day worked</th><th class="num">Salary</th><th class="num">Deduction</th><th class="num">Off-day extra</th><th class="num">To pay</th></tr></thead><tbody>
+     ${R.map(({e,c})=>`<tr><td style="white-space:nowrap"><b>${esc(e.name)}</b>${e.role?`<div class="sub2">${esc(e.role)}</div>`:''}</td>${Array.from({length:dim},(_,k)=>{const dd=String(k+1).padStart(2,'0'), x=avGet(e,m,dd), st=avOff(m,dd,e);
+        return `<td style="padding:2px;text-align:center;${st?'background:#eef3ff':''}"><span style="display:inline-block;min-width:22px;padding:2px 4px;border-radius:7px;cursor:pointer;font-weight:700;background:${st&&!x.v?'#eef0f3;color:#555':avCls(x)};${st&&x.v==='P'?'outline:2px solid #127a2e':''}" title="${fd(m+'-'+dd)}${st?' · weekly off – Present = extra pay':''}${x.au?' · 🤖 auto leave':''}${x.tin?' · came '+x.tin:''}${x.tout?' · left '+x.tout:''}" ${ro?'':`onclick="avCycle('${e.id}','${m}','${dd}')"`}>${st&&(!x.v||x.v==='O')?'Off':x.v==='P'?'P':x.v==='H'?'½':x.v||'·'}</span></td>`}).join('')}
+       <td class="num">${c.P}</td><td class="num" style="${c.late?'color:#b42318':''}" title="${c.lateMin} min in all">${c.late||''}</td><td class="num">${c.H}${c.eH?`<div class="sub2">${c.eH} 🚪 early</div>`:''}</td><td class="num">${c.L}</td><td class="num">${c.O+c.SO}</td><td class="num">${c.SP+c.SH/2||''}</td>
+       <td class="num">${num(e.salary)?rs(e.salary):'<span style="color:#b42318">?</span>'}</td><td class="num" style="color:#b42318">${c.ded?rs(c.ded):''}</td><td class="num" style="color:#127a2e">${c.extra?'+'+rs(c.extra):''}</td><td class="num"><b>${rs(c.pay)}</b>${c.X?`<div class="sub2">${c.X} days not marked</div>`:''}</td></tr>`).join('')}</tbody></table></div>
+     <p class="note" style="margin:8px 0 0">To pay = salary − leave deduction (leave + ½ days beyond the free leaves, at salary ÷ days in the month) + off-day extra (Present on the weekly off). Days not marked are not deducted – mark them.</p></div>`;
+    return;
+  }
+  // ---- Today Attendance ----
+  const D=avDay(), m=D.slice(0,7), dd=D.slice(8,10), t=today(), isT=D===t, cf=attCfg();
+  const X=E.map(e=>({e,...avGet(e,m,dd),off:avOff(m,dd,e)}));
+  const cnt=k=>X.filter(x=>k==='X'?!x.v&&!x.off:k==='O'?x.v==='O'||(!x.v&&x.off):x.v===k).length;
+  const sat=new Date(D+'T12:00:00+05:30').getDay()===6;
+  const prev=(x=>{x.setDate(x.getDate()-1);return x.toISOString().slice(0,10)})(new Date(D+'T12:00:00')), next=(x=>{x.setDate(x.getDate()+1);const k=x.toISOString().slice(0,10);return k>t?'':k})(new Date(D+'T12:00:00'));
+  const dl=new Date(D+'T12:00:00+05:30').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const pill=(n,l,bg,fg)=>`<span style="background:${bg};color:${fg};border-radius:999px;padding:3px 10px;font-weight:700;font-size:13px">${n} ${l}</span>`;
+  const B=(x,k,l)=>`<button class="btn ${x.v===k?'':'plain '}sm" style="padding:5px 10px" ${ro?'disabled':''} onclick="avMark('${x.e.id}','${k}')">${x.v===k&&k?'✓ ':''}${l}</button>`;
+  $('#app').innerHTML=tabs+`<div class="card">
+   <div style="font-size:18px;font-weight:800">${dl}</div>
+   ${sat?`<div class="note" style="margin:8px 0">🏖 <b>Saturday – weekly off for staff.</b> Mark <b>Present</b> only for those who came today – they get the off-day extra in their salary.</div>`:''}
+   <div class="muted" style="margin:4px 0 8px">Shop timing <b>${cf.inT} – ${attOutT()}</b> · coming after the duty time shows as <b>Late</b> · 🚪 leaving before half the day = ½ day</div>
+   <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+     <button class="btn plain sm" onclick="attDay='${prev}';vAtt()">◀</button><input type="date" value="${D}" max="${t}" style="width:auto" onchange="attDay=this.value>=today()?'':this.value;vAtt()"><button class="btn plain sm" ${next?`onclick="attDay='${next}';vAtt()"`:'disabled style="opacity:.35"'}>▶</button>${isT?'':`<button class="btn plain sm" onclick="attDay='';vAtt()">Today</button>`}
+     ${ro?'':`<button class="btn sm" onclick="avAll(false)">✓ All present</button>${sat?'':`<button class="btn plain sm" onclick="avAll(true)">Mark rest Present</button>`}`}
+     <span class="row" style="gap:4px;margin:0">${pill(cnt('P'),'Present','#e6f4ea','#1e7b34')}${pill(cnt('H'),'½','#fff4e0','#a85d00')}${pill(cnt('L')+cnt('A'),'Leave','#fde8e8','#b42318')}${pill(cnt('O'),'Off','#eef0f3','#555')}${cnt('X')?pill(cnt('X'),'Due','#fff','#b42318;border:1px solid #e0b4b4'):''}</span></div>
+   ${E.length?X.map(x=>{const lt=avLate(x.e,x), er=avEarly(x.e,x);
+     return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 0;border-top:1px solid var(--line)">
+      <div style="flex:1 1 170px;min-width:0"><b style="font-size:15.5px">${esc(x.e.name)}</b><div class="sub2">${esc(x.e.role||'')}${x.off?' · weekly off today':''}${avGuard(x.e)?' · no weekly off':''}${x.sb?` · marked by ${esc(whoName(x.sb))}`:''}</div></div>
+      <span style="min-width:48px;text-align:center;border-radius:8px;padding:3px 8px;font-weight:700;background:${x.off&&!x.v?'#eef0f3;color:#555':avCls(x)}">${x.off&&!x.v?'Off':avLbl(x)}</span>
+      ${x.au?`<span style="background:#fde8e8;color:#b42318;border-radius:999px;padding:2px 8px;font-size:11.5px" title="Marked by the app">🤖 auto – not come by 3 PM</span>`:''}
+      <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><input id="avt_${x.e.id}" type="time" style="width:auto;min-height:32px" ${ro?'disabled':''} value="${esc(x.tin||x.e.tin||cf.inT)}" title="Came at" onchange="avTime('${x.e.id}',this.value)">
+        ${lt?`<span style="color:#b42318;font-size:12px;font-weight:700">Late ${lt} min</span>`:''}
+        ${x.v==='P'||x.hx?(x.tout?`<span style="background:${x.hx?'#fff4e0':'#eef0f3'};border-radius:999px;padding:2px 8px;font-size:12px">🚪 Left ${esc(x.tout)}${x.hx?' · counts ½ day':er?' · '+er+' min early':''}${ro?'':` <a href="#" onclick="avLeft('${x.e.id}',1);return false" title="Remove leaving time">✕</a>`}</span>`:(ro?'':`<button class="btn plain sm" onclick="avLeft('${x.e.id}')">🚪 Going early</button>`)):''}</span>
+      <span style="display:flex;gap:4px;flex-wrap:wrap">${B(x,'P','Present')}${B(x,'H','½ Half')}${B(x,'L','Leave')}${avGuard(x.e)?'':B(x,'O','Off')}${ro?'':`<button class="btn plain sm" style="padding:5px 10px" onclick="avMark('${x.e.id}','')">Clear</button>`}</span></div>`}).join(''):`<div class="empty">No employees yet. <a href="#" onclick="attView='emp';vAtt();return false">➕ Add employees</a></div>`}
+   ${ro?'':`<div class="row" style="gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:10px">
+     <label style="margin:0;flex-direction:row;align-items:center;gap:5px;font-size:12.5px">Duty time<input type="time" value="${cf.inT}" style="width:auto;min-height:30px;padding:2px 6px" onchange="attSetCfg('attIn',this.value||'10:00')"></label>
+     <label style="margin:0;flex-direction:row;align-items:center;gap:5px;font-size:12.5px" title="Closing time – used for 🚪 Going early">Closing<input type="time" value="${attOutT()}" style="width:auto;min-height:30px;padding:2px 6px" onchange="attSetCfg('attOut',this.value||'19:00')"></label>
+     <label style="margin:0;flex-direction:row;align-items:center;gap:5px;font-size:12.5px"><input type="checkbox" style="width:18px;height:18px" ${DB.settings.attAuto===false?'':'checked'} onchange="attSetCfg('attAuto',this.checked)">🤖 Leave if not marked by 3 PM</label>
+     <span class="muted" style="font-size:12px">Each employee’s own duty time and weekly off: 👥 Employees</span></div>`}
+  </div>`;
+}
+
+/* No. 123: auto leave uses each employee's weekly off and duty time (cut = 3 PM or duty time + 2 h); guards and people who left are skipped */
+function attAutoLeave(){ try{
+  if(!CLOUD||!cloudReady||STAFF||VIEWER||DB.settings.attAuto===false) return;
+  const T=today(), now=hmMin(nowHM()), m=T.slice(0,7), dd=T.slice(8,10), E=avEmps().filter(e=>!avGuard(e));
+  if(!E.some(e=>{const v=avGet(e,m,dd).v; return v==='P'||v==='H'})) return;   // nobody came today – maybe a holiday
+  let n=0;
+  E.forEach(e=>{ if(avOff(m,dd,e)||now<Math.max(ATT_AUTO,avIn(e)+120)||avGet(e,m,dd).v) return;
+    const r=avRec(e,m); r.d[dd]='L'; r.au={...(r.au||{}),[dd]:1}; r.by=cloudEmail||''; n++ });
+  if(n){ save(); toast(`🤖 ${n} not come by 3 PM – marked Leave`); if(tab==='att') vAtt() }
+}catch(e){ console.warn('auto leave',e) } }
+/* No. 123: the attendance login gets only working employees; weekly off is Saturday (set once) */
+function attCfgSync(){
+  if(!FB||!FB.F||!cloudReady||STAFF||VIEWER) return;
+  if(!DB.settings.att123){ DB.settings.attOff='6'; DB.settings.att123=1 }
+  const cf=attCfg(), d={e:JSON.stringify(avEmps().map(e=>[e.id,e.name,e.tin||'',avOffOf(e)])),inT:cf.inT,outT:attOutT(),off:String(cf.off),auto:DB.settings.attAuto===false?0:1}, k=JSON.stringify(d);
+  if(k===LAST_AC) return; LAST_AC=k;
+  FB.F.setDoc(FB.F.doc(FB.db,'shops',SHOP,'meta','attcfg'),{...d,at:Date.now()}).catch(()=>{LAST_AC=''});
 }
 
 </script>
