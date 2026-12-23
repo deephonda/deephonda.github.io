@@ -1027,6 +1027,8 @@ function vAtt(){
      <div class="attleg"><span><i style="background:#1e7b34"></i>Present</span><span><i style="background:#a85d00"></i>Half day</span><span><i style="background:#b42318"></i>Absent</span><span><i style="background:#1a56c4"></i>Leave</span><span><i style="background:#d9dbe0"></i>Weekly off</span><span><i style="background:#f1f2f4;border:1px solid #ddd"></i>Not marked</span></div>
      <div class="row" style="gap:6px;align-items:center">
        <label style="margin:0;flex-direction:row;align-items:center;gap:5px;font-size:12.5px">Duty time<input type="time" value="${cf.inT}" style="width:auto;min-height:30px;padding:2px 6px" onchange="attSetCfg('attIn',this.value||'10:00')"></label>
+       <label style="margin:0;flex-direction:row;align-items:center;gap:5px;font-size:12.5px" title="Closing time – used for 🚪 Going early (less than half the day = ½ day)">Closing<input type="time" value="${attOutT()}" style="width:auto;min-height:30px;padding:2px 6px" onchange="attSetCfg('attOut',this.value||'19:00')"></label>
+       <label style="margin:0;flex-direction:row;align-items:center;gap:5px;font-size:12.5px" title="Anyone not marked by 3 PM on a working day gets Leave by itself"><input type="checkbox" style="width:18px;height:18px" ${DB.settings.attAuto===false?'':'checked'} onchange="attSetCfg('attAuto',this.checked)">🤖 Leave if not marked by 3 PM</label>
        <label style="margin:0;flex-direction:row;align-items:center;gap:5px;font-size:12.5px">Weekly off<select style="width:auto;min-height:30px;padding:2px 26px 2px 8px" onchange="attSetCfg('attOff',this.value)">${[['','None'],['0','Sunday'],['1','Monday'],['2','Tuesday'],['3','Wednesday'],['4','Thursday'],['5','Friday'],['6','Saturday']].map(([v,l])=>`<option value="${v}" ${String(cf.off)===v?'selected':''}>${l}</option>`).join('')}</select></label>
        <button class="btn plain sm" onclick="attReg=!attReg;attM='${m}';vAtt()">${attReg?'▲ Hide register':'📅 Month register'}</button><button class="btn plain sm" onclick="accT='rent';go('acc')">Salaries →</button></div></div>
    <p class="note" style="margin:8px 0 0">Tap ⏵ In / ⏹ Out to note the time now (tap again to change). Coming after duty time shows <b>Late</b>. Paid days = Present + Half day ÷ 2 + weekly offs. Salary = monthly salary ÷ days in month × paid days.</p>`:''}
@@ -4750,8 +4752,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=121;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-23T16:00';
+const APP_NO=122;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-23T19:00';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
@@ -4767,7 +4769,7 @@ async function verCheck(){
 setTimeout(verCheck,8000); setInterval(verCheck,15*60*1000);
 function whoChip(){const c=$('#hWho'); if(!c) return; const on=CLOUD&&(cloudReady||STAFF)&&cloudEmail; c.classList.toggle('hide',!on); if(!on) return;
   const me=String(cloudEmail).toLowerCase();
-  if(STAFF){ const P=MYP?[['fin','Finance'],['sale','New Sale'],['enq','Enquiries']].filter(([k])=>MYP[k]).map(x=>x[1]).join(', '):'';
+  if(STAFF){ const P=MYP?[['fin','Finance'],['sale','New Sale'],['enq','Enquiries'],['att','Attendance']].filter(([k])=>MYP[k]).map(x=>x[1]).join(', '):'';
     c.innerHTML=`👤 <span><b>${esc(MYNAME||me.split('@')[0])}</b> · Employee${P?` (${P})`:''}<br><span class="em">${esc(me)}</span></span>`; }
   else if(VIEWER){ const u=accUsers().find(x=>x.email===me); c.innerHTML=`👁 <b>View only</b>${u?' · '+esc(u.name):''}`; c.title=me; }
   else { const own=emList(DB.settings.ruleAdmins||'').includes(me), u=accUsers().find(x=>x.email===me);
@@ -4873,7 +4875,7 @@ function remoteChanged(){
 }
 function cloudPush(){
   if(!FB||!cloudReady||VIEWER) return;
-  stockViewSync();
+  stockViewSync(); try{attCfgSync()}catch(e){}
   const {F,db}=FB, ops=[], L=[];
   for(const c of COLS){ const m=SYNCED[c]||(SYNCED[c]=new Map()), seen=new Set();
     for(const r of DB[c]){ if(!r.id) r.id=uid(); seen.add(r.id); const j=JSON.stringify(r); if(m.get(r.id)!==j){const old=m.get(r.id); m.set(r.id,j);ops.push([c,r.id,j]); if(c!=='log') L.push([old?'edit':'add',c,r,old])} }
@@ -4966,6 +4968,16 @@ service cloud.firestore {
     match /shops/${SHOP}/hb/{e} {
       allow write: if request.auth != null && e == em() && request.resource.data.size() < 12;
     }
+    // 🕘 Attendance login (power "Attendance"): reads the employee list, marks attendance
+    match /shops/${SHOP}/meta/attcfg {
+      allow read: if can('att');
+    }
+    match /shops/${SHOP}/attendance/{id} {
+      allow read: if can('att');
+      allow create, update: if can('att')
+        && request.resource.data.keys().hasOnly(['j','by','at'])
+        && request.resource.data.j.size() < 20000;
+    }
     match /shops/${SHOP}/stockview/{id} {
       allow read: if staffSale();
     }
@@ -4999,7 +5011,7 @@ function rulesBox(v){const a=DB.settings.ruleAdmins||v;
   <textarea id="rulesOut" readonly style="min-height:260px;font-family:ui-monospace,Menlo,monospace;font-size:12px;margin-top:6px">${esc(rulesText(a))}</textarea>
   <button class="btn plain sm" style="margin-top:6px" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#rulesOut').value).then(()=>toast('Rules copied'))">Copy rules</button></details>`}
 // ===== Employees & access (managed inside the app) =====
-const PERMS=[['fin','Finance','Enter finance amount / received'],['sale','New Sale','Enter new sales'],['enq','Enquiries','Add enquiries, record calls'],['full','Full access','Everything – like an owner'],['view','View only','Sees everything (all pages except Control Room and Settings) – cannot add, change or delete anything']];
+const PERMS=[['fin','Finance','Enter finance amount / received'],['sale','New Sale','Enter new sales'],['enq','Enquiries','Add enquiries, record calls'],['att','Attendance','Mark daily attendance of employees on his phone (Present / Half / Leave / Going early)'],['full','Full access','Everything – like an owner'],['view','View only','Sees everything (all pages except Control Room and Settings) – cannot add, change or delete anything']];
 let ACC=null, ACC_ERR='';
 const accUsers=()=>{try{return ACC&&ACC.j?JSON.parse(ACC.j)||[]:[]}catch(e){return []}};
 function accWrite(U,msg){
@@ -5065,7 +5077,7 @@ async function accAdd(){
   const U=accUsers(); if(U.some(u=>u.email===email)){alert('This email is already in the list – change the ticks in the table.');return}
   if(emList(DB.settings.ruleAdmins||'').includes(email)){alert('This is an owner email – it already has full access.');return}
   const u={email,name:txt(d.name),money:!!f.money.checked}; PERMS.forEach(([k])=>u[k]=!!f[k].checked);
-  if(!PERMS.some(([k])=>u[k])){alert('Tick at least one power (Finance / New Sale / Enquiries / Full access / View only).');return}
+  if(!PERMS.some(([k])=>u[k])){alert('Tick at least one power (Finance / New Sale / Enquiries / Attendance / Full access / View only).');return}
   if(u.full&&!confirm(`Give FULL ACCESS to ${u.name}? He will see and change everything, like an owner.`)) return;
   let note='';
   if(d.pw){
@@ -5088,7 +5100,7 @@ function accCard(){
   if(!CLOUD||!cloudReady) return '';
   return `<div class="card"><h2>👥 Employees &amp; access</h2>
   <p class="note" style="margin-top:0">Tick what each person may do. Changes work at once on his phone – no Firebase change needed.<br>
-  <b>Finance</b> – finance amount / received · <b>New Sale</b> – enter sales · <b>Enquiries</b> – add enquiries, record calls · <b>Full access</b> – everything, like an owner · <b>View only</b> – sees everything, changes nothing · <b>Money holder</b> – shows in Day Book “received / paid by”.</p>
+  <b>Finance</b> – finance amount / received · <b>New Sale</b> – enter sales · <b>Enquiries</b> – add enquiries, record calls · <b>Attendance</b> – marks daily attendance of employees · <b>Full access</b> – everything, like an owner · <b>View only</b> – sees everything, changes nothing · <b>Money holder</b> – shows in Day Book “received / paid by”.</p>
   <div id="accBox">${accTable()}</div>
   <h3 style="margin:16px 0 6px">+ Add employee</h3>
   <form id="faccN" class="grid" onsubmit="event.preventDefault();accAdd()">
@@ -5326,7 +5338,7 @@ function staffStart(){ document.querySelectorAll('.hb.own').forEach(b=>b.classLi
   UNSUB.push(F.onSnapshot(F.doc(db,'shops',SHOP,'meta','access'),snap=>{
     const d=snap.exists()?snap.data():null, me=String(cloudEmail).toLowerCase();
     try{MYNAME=((d&&d.j?JSON.parse(d.j):[]).find(u=>u.email===me)||{}).name||''}catch(x){MYNAME=''}
-    MYOFF=!!(d&&(d.off||[]).includes(me)); MYP=d?{fin:(d.fin||[]).includes(me),sale:(d.sale||[]).includes(me),enq:(d.enq||[]).includes(me),full:(d.full||[]).includes(me),view:(d.view||[]).includes(me)}:null;
+    MYOFF=!!(d&&(d.off||[]).includes(me)); MYP=d?{fin:(d.fin||[]).includes(me),sale:(d.sale||[]).includes(me),enq:(d.enq||[]).includes(me),att:(d.att||[]).includes(me),full:(d.full||[]).includes(me),view:(d.view||[]).includes(me)}:null;
     if(MYP&&MYP.full){ let n=0; try{n=+sessionStorage.getItem('fullR')||0; sessionStorage.setItem('fullR',n+1)}catch(e){} if(n<2){ location.reload(); return } }
     if(!first) staffView();
   },()=>{MYP=null}));
@@ -5347,7 +5359,7 @@ let staffTab='fin'; try{staffTab=localStorage.getItem(KEY+'_stab')||'fin'}catch(
 function staffGo(t){staffTab=t;try{localStorage.setItem(KEY+'_stab',t)}catch(e){};staffView()}
 function staffView(){
   setSync(); document.querySelectorAll('button[onclick="backupJSON()"]').forEach(b=>b.style.display='none');
-  const tabs=[['fin','Finance'],['sale','New Sale'],['enq','Enquiries']].filter(([k])=>MYP?MYP[k]:(k==='enq'?ENQOK!==false:!FINERR));
+  const tabs=[['fin','Finance'],['sale','New Sale'],['enq','Enquiries'],['att','Attendance']].filter(([k])=>MYP?MYP[k]:(k==='enq'?ENQOK!==false:!FINERR));
   if(!MYP&&FINERR&&ENQOK===false){ staffDenied(); return }
   if(MYOFF){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto;text-align:center"><div style="font-size:44px">🔒</div><h2 style="margin-top:4px">Please logout and then login</h2><p class="muted">${esc(cloudEmail)}</p><button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
   if(!tabs.length){ $('#nav').innerHTML=''; $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:30px auto"><h2 style="margin-top:0">No access</h2><p><b>${esc(cloudEmail)}</b> has no work given in this app right now. Ask the owner.</p>${MYP&&MYP.view?'<p class="warn">👁 A View-only login is given, but the owner has to publish the new Firebase Rules once (Settings → Firebase Rules → Copy → Firebase → Rules → Publish).</p>':''}<button class="btn" onclick="cloudLogout(true)">Logout</button></div>`; return }
@@ -5356,6 +5368,7 @@ function staffView(){
   const foot=`<p class="note" style="text-align:center">${esc(cloudEmail)} · <a href="#" onclick="cloudLogout();return false">Logout</a></p>`;
   const listCard=t=>`<div class="card" style="max-width:760px;margin:16px auto"><div class="row"><h2 class="grow" style="margin:0">${t}</h2><input placeholder="Search challan / name" style="max-width:200px" value="${esc(staffQ)}" oninput="staffQ=this.value;staffList()"></div><div id="slist"></div></div>`;
   const dls=`${dl('sdlM',[...new Set(FINQ.map(e=>e.model).filter(Boolean))])}${dl('sdlF',[...new Set(['Muthoot',...FINQ.map(e=>e.financer).filter(Boolean)])])}`;
+  if(staffTab==='att'){ sattView(); return }
   if(staffTab==='enq'){
     if(ENQOK===false){ $('#app').innerHTML=`<div class="card" style="max-width:760px;margin:16px auto"><h2 style="margin-top:0">Enquiries</h2><p style="color:var(--red)">⚠ Enquiries are not open for <b>${esc(cloudEmail)}</b> yet. Ask the owner to publish the new Firebase Rules (Settings → Firebase Rules).</p></div>${foot}`; return }
     if(ENQOK===null){ $('#app').innerHTML=`<div class="empty">⏳ Loading enquiries…</div>${foot}`; return }
@@ -5819,6 +5832,122 @@ async function hbTable(){
 }
 function hdrCounts(){ const k=$('#hChk'); if(!k||k.classList.contains('hide')) return; let n=0; try{n=chkList().length}catch(e){}
   k.innerHTML='🩺 Check'+(n?` <b style="background:#b42318;color:#fff;border-radius:9px;padding:0 6px;margin-left:2px">${n}</b>`:'') }
+
+
+
+/* ===== No. 122: 🕘 Attendance login (power "Attendance") – like the Hero app's Mechanic Log attendance =====
+   Owner app publishes meta/attcfg {e:[[id,name]],inT,outT,off,auto} (no salary).
+   The attendance login marks today: Present (time of that moment) / ½ Half / Leave, then 💾 Save – once saved only the owner can change it.
+   🚪 Going early = leaving time; less than half the day worked → counts ½ day.
+   🤖 Owner app: anyone not marked by 3 PM on a working day gets Leave (marked 🤖; the attendance login can still mark him later). */
+var ATT_AUTO=15*60, LAST_AC='';
+function attOutT(){ return DB.settings.attOut||'19:00' }
+function attCfgSync(){
+  if(!FB||!FB.F||!cloudReady||STAFF||VIEWER) return;
+  const cf=attCfg(), d={e:JSON.stringify(emps().map(e=>[e.id,e.name])),inT:cf.inT,outT:attOutT(),off:String(cf.off),auto:DB.settings.attAuto===false?0:1}, k=JSON.stringify(d);
+  if(k===LAST_AC) return; LAST_AC=k;
+  FB.F.setDoc(FB.F.doc(FB.db,'shops',SHOP,'meta','attcfg'),{...d,at:Date.now()}).catch(()=>{LAST_AC=''});
+}
+function attIsOff(c,D){ return String(c.off)!==''&&new Date(D+'T12:00:00+05:30').getDay()===+c.off }
+function attFix(t){ const x=String(t||'').trim().match(/^(\d{1,2})[:.](\d{2})$/); if(!x||+x[1]>23||+x[2]>59) return null; let h=+x[1]; if(h>=1&&h<=7) h+=12; return String(h).padStart(2,'0')+':'+x[2] }
+
+// ---- owner: 🤖 automatic leave at 3 PM ----
+function attAutoLeave(){ try{
+  if(!CLOUD||!cloudReady||STAFF||VIEWER||DB.settings.attAuto===false) return;
+  const T=today(), cf=attCfg(); if(hmMin(nowHM())<ATT_AUTO||attIsOff(cf,T)) return;
+  const m=T.slice(0,7), dd=T.slice(8,10), E=emps();
+  if(!E.some(e=>{const r=attRec(e.id,m); return r&&r.d&&r.d[dd]&&!(r.au&&r.au[dd])})) return;   // nobody marked today – maybe a holiday
+  let n=0;
+  E.forEach(e=>{ let r=attRec(e.id,m); if(r&&r.d&&r.d[dd]) return; if(/guard|watchman|chowkidar|गार्ड/i.test(e.name+' '+(e.role||''))) return;
+    if(!r){ r={id:'a_'+e.id+'_'+m,pid:e.id,m,d:{}}; DB.attendance.push(r) }
+    r.d[dd]='L'; r.au={...(r.au||{}),[dd]:1}; r.by=cloudEmail||''; n++ });
+  if(n){ save(); toast(`🤖 ${n} not come by 3 PM – marked Leave`); if(tab==='att') vAtt() }
+}catch(e){ console.warn('auto leave',e) } }
+setTimeout(()=>{try{attAutoLeave()}catch(e){}},25000); setInterval(()=>{try{attAutoLeave()}catch(e){}},5*60000);
+
+// ---- attendance login (staff) ----
+var SATT={cfg:null,R:{},on:0,draft:{},err:'',busy:0};
+function sattStart(){
+  if(SATT.on||!FB||!FB.F) return; SATT.on=1; const F=FB.F, db=FB.db;
+  UNSUB.push(F.onSnapshot(F.doc(db,'shops',SHOP,'meta','attcfg'),q=>{ SATT.cfg=q.exists()?q.data():{e:'[]',inT:'10:00',outT:'19:00',off:''}; SATT.err=''; if(staffTab==='att'&&!SATT.busy) sattView() },e=>{ SATT.err=(e&&e.code)||'error'; if(staffTab==='att') sattView() }));
+  UNSUB.push(F.onSnapshot(F.collection(db,'shops',SHOP,'attendance'),q=>{ const R={}; q.docs.forEach(d=>{const r=jparse(d.data().j); if(r) R[r.id||d.id]=r}); SATT.R=R; if(staffTab==='att'&&!SATT.busy) sattView() },e=>{ SATT.err=(e&&e.code)||'error'; if(staffTab==='att') sattView() }));
+}
+function sattRow(id){ const T=today(), m=T.slice(0,7), dd=T.slice(8,10), r=SATT.R['a_'+id+'_'+m], d=r&&r.d||{}, t=(r&&r.t||{})[dd]||{};
+  return {r,saved:d[dd]||'',auto:!!(r&&r.au&&r.au[dd]),half:!!(r&&r.hx&&r.hx[dd]),tin:t.in||'',tout:t.out||''} }
+function sattView(){
+  sattStart();
+  const T=today(), c=SATT.cfg, foot=`<p class="note" style="text-align:center">${esc(cloudEmail)} · <a href="#" onclick="cloudLogout();return false">Logout</a></p>`;
+  const dl=new Date(T+'T12:00:00+05:30').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  if(!c){ $('#app').innerHTML=(SATT.err?`<div class="card" style="max-width:760px;margin:16px auto"><h2 style="margin-top:0">🕘 Attendance</h2><p style="color:var(--red)">⚠ Attendance is not open for <b>${esc(cloudEmail)}</b> yet. Ask the owner to publish the new Firebase Rules (Settings → Firebase Rules).</p></div>`:'<div class="empty">⏳ Loading attendance…</div>')+foot; return }
+  const E=jparse(c.e)||[], off=attIsOff(c,T), inT=c.inT||'10:00';
+  const X=E.map(([id,nm])=>{const s=sattRow(id), dr=SATT.draft[id]; return {id,nm,...s,v:dr?dr.v:s.saved,dtin:dr?dr.in:s.tin,dr,lock:!!s.saved&&!s.auto}});
+  const done=X.filter(x=>x.saved&&!x.auto).length, nd=Object.keys(SATT.draft).length;
+  const B=(x,k,l)=>`<button type="button" class="btn ${x.v===k?'':'plain '}sm" style="padding:6px 11px;${x.v===k&&x.dr?'box-shadow:0 0 0 3px #fde047;':''}" ${x.lock?'disabled':''} onclick="sattMark('${esc(x.id)}','${k}')">${x.v===k?'✓ ':''}${l}</button>`;
+  const late=x=>{const a=hmMin(x.dtin), b=hmMin(inT); return a!=null&&b!=null&&a>b?a-b:0};
+  const rows=X.map(x=>`<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 8px;padding:9px 0;border-top:1px solid var(--line)">
+     <span style="flex:1 1 150px;min-width:0;font-size:16px"><b>${esc(x.nm)}</b>${x.lock?' <span title="Saved – only the owner can change it">🔒</span>':''}${x.auto?' <span class="sub2">🤖 Leave by itself (not marked by 3 PM)</span>':''}
+       ${x.v==='P'&&x.dtin?`<div class="sub2">Came at <b>${esc(x.dtin)}</b>${late(x)?` · <b style="color:#b42318">late ${late(x)} min</b>`:''}${x.tout?` · 🚪 left at <b>${esc(x.tout)}</b>${x.half?' · counts ½ day':''}`:''}</div>`:x.v==='H'&&x.tout?`<div class="sub2">Came at ${esc(x.dtin||'—')} · 🚪 left at <b>${esc(x.tout)}</b> · counts ½ day</div>`:''}
+       ${x.dr?'<div class="sub2" style="color:#a85d00;font-weight:700">● not saved yet</div>':''}</span>
+     ${x.dr&&x.v==='P'?`<input type="time" value="${esc(x.dtin)}" title="Came at" style="width:auto;max-width:120px" onchange="sattIn('${esc(x.id)}',this.value)">`:''}
+     <span style="display:flex;gap:4px;flex-wrap:wrap">${B(x,'P','Present')}${B(x,'H','½ Half')}${B(x,'L','Leave')}${x.dr?`<button type="button" class="btn plain sm" onclick="sattMark('${esc(x.id)}','')">Clear</button>`:''}</span>
+     ${x.lock&&x.saved==='P'&&!x.tout?`<button type="button" class="btn plain sm" style="flex-basis:100%;width:max-content" onclick="sattLeft('${esc(x.id)}')">🚪 Going early</button>`:''}</div>`).join('');
+  $('#app').innerHTML=`<div class="card" id="satt" style="max-width:760px;margin:16px auto">
+    <h2 style="margin:0">🕘 Attendance of employees</h2>
+    <div class="muted" style="margin:2px 0 10px">${dl} · ${off?'<b>Weekly off</b>':`${done} of ${X.length} marked`} · duty time ${esc(inT)}</div>
+    ${off?`<div class="note" style="background:#ecfdf5;border-color:#86efac;color:#166534;margin:0 0 8px">🏖 <b>Today is the weekly off.</b> No attendance is needed. Only if someone came to work, tap <b>Present</b> for that person and Save.</div>`:''}
+    <p class="muted" style="margin:0 0 8px">Tap <b>Present</b> when the person comes – the time of that moment is filled by itself. Then press <b>💾 Save attendance</b>. <b>Once saved it is locked 🔒 – only the owner can change it.</b></p>
+    <div class="row" style="gap:8px;margin:0 0 6px;flex-wrap:wrap">${off?'':`<button class="btn plain sm" onclick="sattAll()">✔ All not-marked = Present now</button>`}
+      <button class="btn sm" ${nd?'':'disabled style="opacity:.45"'} onclick="sattSave()">💾 Save attendance${nd?` (${nd})`:''}</button></div>
+    ${X.length?rows:'<p class="muted">No employees in the list yet – the owner adds them in Attendance → ➕ Employee.</p>'}</div>${foot}`;
+}
+function sattMark(id,v){
+  const s=sattRow(id); if(s.saved&&!s.auto) return alert('🔒 Attendance once saved cannot be changed. Only the owner can change it.');
+  if(!v){ delete SATT.draft[id]; return sattView() }
+  const o=SATT.draft[id]; SATT.draft[id]={v,in:v==='P'?((o&&o.in)||nowHM()):''}; sattView();
+}
+function sattIn(id,t){ const d=SATT.draft[id]; if(d) d.in=t }
+function sattAll(){ const T=today(), now=nowHM(); (jparse((SATT.cfg||{}).e)||[]).forEach(([id])=>{ const s=sattRow(id); if((s.saved&&!s.auto)||SATT.draft[id]) return; SATT.draft[id]={v:'P',in:now} }); sattView() }
+async function sattPut(id,fn){ // read the newest copy from the server, change it, write it, read it back
+  const F=FB.F, T=today(), m=T.slice(0,7), ref=F.doc(FB.db,'shops',SHOP,'attendance','a_'+id+'_'+m);
+  let r=null; try{ const q=await F.getDoc(ref); if(q.exists()) r=jparse(q.data().j) }catch(e){}
+  r=r||{id:'a_'+id+'_'+m,pid:id,m,d:{}}; r.d=r.d||{};
+  if(fn(r)===false) return 'skip';
+  r.by=String(cloudEmail).toLowerCase();
+  await F.setDoc(ref,{j:JSON.stringify(r),by:r.by,at:F.serverTimestamp()});
+  const q2=await F.getDoc(ref); return q2.exists()?jparse(q2.data().j):null;
+}
+async function sattSave(){
+  const ids=Object.keys(SATT.draft); if(!ids.length) return;
+  const nm=id=>((jparse((SATT.cfg||{}).e)||[]).find(e=>e[0]===id)||[id,id])[1];
+  if(!confirm(`Save attendance of ${ids.length} ${ids.length===1?'person':'people'}?\n\n${ids.map(id=>'• '+nm(id)+' – '+({P:'Present '+(SATT.draft[id].in||''),H:'½ Half day',L:'Leave'}[SATT.draft[id].v])).join('\n')}\n\nOnce saved, only the owner can change it.`)) return;
+  SATT.busy=1; toast('⏳ Saving…'); const dd=today().slice(8,10), me=String(cloudEmail).toLowerCase(), bad=[], skip=[]; let ok=0;
+  for(const id of ids){ const x=SATT.draft[id];
+    try{ const r=await sattPut(id,r=>{ if(r.d[dd]&&!(r.au&&r.au[dd])) return false;
+        r.d[dd]=x.v; r.t=r.t||{}; if(x.v==='P'&&x.in) r.t[dd]={in:x.in}; else delete r.t[dd];
+        if(r.au){delete r.au[dd]} r.sb={...(r.sb||{}),[dd]:me} });
+      if(r==='skip') skip.push(nm(id)); else if(r&&r.d&&r.d[dd]===x.v){ ok++; delete SATT.draft[id] } else bad.push(nm(id)) }
+    catch(e){ bad.push(nm(id)+(/permission/i.test((e&&e.code)||'')?' (not allowed – owner must publish the new Firebase Rules)':'')) } }
+  SATT.busy=0; ids.forEach(id=>{ if(skip.includes(nm(id))) delete SATT.draft[id] });
+  if(ok) toast(`✔ Attendance saved – ${ok}`);
+  if(skip.length) alert('Already marked by someone else – not changed: '+skip.join(', '));
+  if(bad.length) alert('⚠ Not saved – check internet and press Save again:\n'+bad.join('\n'));
+  sattView();
+}
+async function sattLeft(id){
+  const s=sattRow(id), c=SATT.cfg||{}, nm=((jparse(c.e)||[]).find(e=>e[0]===id)||[id,id])[1];
+  if(s.saved!=='P') return alert('Mark Present first.');
+  const t=attFix(prompt(nm+' – leaving at what time? (e.g. 14:30)',nowHM())||''); if(!t) return;
+  const a=hmMin(s.tin), o=hmMin(t), inT=hmMin(c.inT||'10:00'), outT=hmMin(c.outT||'19:00');
+  if(a!=null&&o<=a) return alert('Leaving time must be after the arrival time ('+s.tin+').');
+  if(o>=outT) return alert('That is closing time ('+(c.outT||'19:00')+') or later – no need to mark early leaving.');
+  const half=o-(a!=null?Math.max(a,inT):inT)<(outT-inT)/2;
+  if(!confirm(`${nm} left at ${t}.${half?'\nHe worked less than half the day – it counts ½ day.':''}\n\nOnce saved, only the owner can change it. Save?`)) return;
+  const dd=today().slice(8,10); SATT.busy=1;
+  try{ const r=await sattPut(id,r=>{ r.t=r.t||{}; r.t[dd]={...(r.t[dd]||{}),out:t}; if(half){ r.d[dd]='H'; r.hx={...(r.hx||{}),[dd]:1} } });
+    SATT.busy=0; if(r&&r.t&&r.t[dd]&&r.t[dd].out===t) toast('✔ Leaving time saved'); else alert('⚠ Not saved – check internet and try again.') }
+  catch(e){ SATT.busy=0; alert('⚠ Not saved – '+((e&&e.code)||e)) }
+  sattView();
+}
 
 </script>
 </body>
