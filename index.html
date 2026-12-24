@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Deep Honda"><meta name="theme-color" content="#b30000">
+<script>/* No. 126: the old link (…/showroom) always opens the real app */
+if(location.hostname==='aiashwanimaingi-max.github.io'&&/^\/showroom(\/|$)/i.test(location.pathname)) location.replace('https://deephonda.github.io/');</script>
 <title>Deep Honda – Showroom Manager</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -306,6 +308,11 @@ dialog .df{background:#fafafb;border-bottom-left-radius:16px;border-bottom-right
 #vBar{background:#1d4ed8;color:#fff;text-align:center;font-size:13.5px;padding:6px 10px}
 body.viewer .hbx,body.viewer #hPur,body.viewer .hbk,body.viewer #hMsg{display:none!important}
 body.nobk [onclick^="backupJSON"],body.nobk .bkcard,body.nobk [onclick*="old-device-data"],body.nobk .warn:has([onclick^="backupJSON"]){display:none!important}
+/* No. 126: employee pages on the phone */
+header .hsearch.hide{display:none!important}header .hl:has(>.hsearch.hide){display:none}
+input[type=date],input[type=time],input[type=month]{max-width:100%;box-sizing:border-box}
+@media(max-width:700px){#app label>select{max-width:100%}#app label:has(>select){min-width:0;max-width:100%}form.grid input[type=date]{width:100%;min-width:0;padding-left:8px;padding-right:6px}}
+@media(max-width:480px){form#fform.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -4764,8 +4771,8 @@ function appRefresh(){
   const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
 }
 // ===== Which file is running: when this version was made and when it was uploaded to the website =====
-const APP_NO=125;   // update number – goes up by 1 with every new file
-const APP_BUILD='2026-12-23T22:00';
+const APP_NO=126;   // update number – goes up by 1 with every new file
+const APP_BUILD='2026-12-24T12:15';
 const fmtIST=d=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 function verLine(){
   const el=$('#hVer'); if(!el) return;
